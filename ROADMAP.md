@@ -11,8 +11,9 @@ This project is being developed and tested first on one Jellyfin 10.11.11 server
 - [x] One real trailer download has been tested through the plugin.
 - [x] Linux ARM64 installer: temporary virtual environment, yt-dlp and yt-dlp-ejs installed, FFmpeg/ffprobe detected, config preserved, and Jellyfin dry-run completed successfully.
 - [x] Deno 2.9.9 installed system-wide and confirmed accessible to the `jellyfin` account.
-- [ ] Verify yt-dlp's YouTube extraction through the Jellyfin service environment with Deno available.
-- [ ] Test one real download from the temporary package using a separate temporary trailer output folder.
+- [x] Verify yt-dlp's YouTube extraction through the Jellyfin service environment with Deno available; a real 720p WebM download completed.
+- [x] Test one real download from the temporary package using a separate temporary trailer output folder (14 MB `9.webm` created successfully).
+- [x] Latest GitHub Actions build passed after the normal log-noise adjustment.
 - [ ] Add a clean first-run guide and dependency diagnostics.
 - [ ] Create GitHub Releases and a Jellyfin repository manifest.
 
