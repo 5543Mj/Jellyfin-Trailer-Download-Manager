@@ -71,6 +71,7 @@ After the installer creates the file, edit `config.json` and provide:
 - `tmdb_api_key`: a TMDb API key.
 - `trailer_folder`: central folder where completed trailer files should be saved when central mode is selected.
 - `trailer_destination_mode`: choose `central` (default) or `alongside`. Alongside mode puts each movie's trailer in the movie's folder and each series trailer in the series folder, named like `Movie Name (2020).trailer.mp4`. It uses Jellyfin's trailer-extra filename suffix and requires the `jellyfin` account to have write access to each media folder.
+- `enabled_resolutions`: list of enabled video heights in pixels. Supported values are `480`, `720`, `1080`, and `1440` (2K). The downloader automatically tries the highest enabled resolution first, then falls back to lower enabled resolutions. The default `[1080, 720]` retains the normal HD options.
 
 The example starts conservatively with TV scanning disabled. An empty `movie_library_names` list means all movie libraries are included. To scan TV series, set `include_tv_series` to true and list the exact series library names in `tv_library_names`.
 
@@ -93,3 +94,6 @@ The included installer targets Linux systems, including Raspberry Pi OS ARM64 an
 ## Runtime files
 
 The downloader stores its config, log, retry state, and manual queue beside `trailer_manager.py`. The downloaded trailers are stored in the separate `trailer_folder` configured by the user.
+
+
+Set `no_english_retry_days` or `failed_retry_days` to `0` to retry those items on the next manual scan. Positive values defer the next retry until that many days have elapsed.
