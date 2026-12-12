@@ -30,8 +30,6 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             new PluginPageInfo
             {
                 Name = Name,
-                DisplayName = Name,
-                EnableInMainMenu = true,
                 EmbeddedResourcePath = "Jellyfin.Plugin.TrailerManager.Configuration.configPage.html"
             }
         ];
