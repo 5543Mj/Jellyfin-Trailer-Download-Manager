@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+APP_DIR="$(cd "$(dirname "$0")" && pwd)"
+CONFIG_FILE="$APP_DIR/config.json"
+EXAMPLE_FILE="$APP_DIR/config.example.json"
+VENV_DIR="$APP_DIR/.venv"
+
+echo "Jellyfin Trailer Download Manager - Linux setup"
+echo "Package directory: $APP_DIR"
+echo
+
+if [[ ! -f "$APP_DIR/trailer_manager.py" ]]; then
+    echo "ERROR: trailer_manager.py is missing from $APP_DIR"
+    exit 1
+fi
+
+if [[ ! -f "$EXAMPLE_FILE" ]]; then
+    echo "ERROR: config.example.json is missing from $APP_DIR"
+    exit 1
+fi
+
+PYTHON_BIN=""
+for candidate in python3.13 python3.12 python3.11 python3; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+        if "$candidate" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' >/dev/null 2>&1; then
+            PYTHON_BIN="$(command -v "$candidate")"
+            break
+        fi
+    fi
+done
+
+if [[ -z "$PYTHON_BIN" ]]; then
+    echo "ERROR: Python 3.11 or newer was not found."
+    echo "On Debian/Ubuntu, try: sudo apt-get update && sudo apt-get install -y python3 python3-venv"
+    exit 1
+fi
+
+echo "Using Python: $PYTHON_BIN"
+if ! "$PYTHON_BIN" -m venv "$VENV_DIR"; then
+    echo
+    echo "ERROR: Could not create the virtual environment."
+    echo "On Debian/Ubuntu, install the venv package, then run this installer again:"
+    echo "  sudo apt-get install -y python3-venv"
+    exit 1
+fi
+
+echo
+echo "Installing yt-dlp and its recommended Python components..."
+"$VENV_DIR/bin/python" -m pip install --upgrade pip
+"$VENV_DIR/bin/python" -m pip install --upgrade -r "$APP_DIR/requirements.txt"
+
+if [[ ! -f "$CONFIG_FILE" ]]; then
+    cp "$EXAMPLE_FILE" "$CONFIG_FILE"
+    echo
+    echo "Created config.json from config.example.json."
+    echo "You still need to enter your Jellyfin and TMDb details."
+else
+    echo
+    echo "Existing config.json found; it will be preserved."
+fi
+
+"$VENV_DIR/bin/python" - "$CONFIG_FILE" "$VENV_DIR/bin/yt-dlp" <<'PY'
+import json
+import shutil
+import sys
+from pathlib import Path
+
+config_path = Path(sys.argv[1])
+yt_dlp_path = str(Path(sys.argv[2]).resolve())
+
+with config_path.open("r", encoding="utf-8") as stream:
+    config = json.load(stream)
+
+# Point the downloader to the yt-dlp installed in this package's private venv.
+config["yt_dlp_path"] = yt_dlp_path
+
+# Fill ffmpeg_path only when the user has not already configured it.
+if not config.get("ffmpeg_path"):
+    config["ffmpeg_path"] = shutil.which("ffmpeg") or ""
+
+with config_path.open("w", encoding="utf-8") as stream:
+    json.dump(config, stream, indent=2, ensure_ascii=False)
+    stream.write("\n")
+PY
+
+echo
+echo "yt-dlp version:"
+"$VENV_DIR/bin/yt-dlp" --version
+
+echo
+if command -v ffmpeg >/dev/null 2>&1 && command -v ffprobe >/dev/null 2>&1; then
+    echo "FFmpeg and ffprobe: found"
+else
+    echo "WARNING: FFmpeg and/or ffprobe were not found."
+    echo "They are needed when yt-dlp must merge separate audio and video streams."
+    echo "On Debian/Ubuntu, install them with:"
+    echo "  sudo apt-get update && sudo apt-get install -y ffmpeg"
+fi
+
+echo
+if command -v deno >/dev/null 2>&1; then
+    echo "JavaScript runtime: Deno found ($(deno --version | head -n 1))"
+elif command -v node >/dev/null 2>&1 && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' >/dev/null 2>&1; then
+    echo "JavaScript runtime: Node.js found ($(node --version))"
+else
+    echo "WARNING: No supported JavaScript runtime was found."
+    echo "For full YouTube support, yt-dlp recommends Deno 2.3+ or Node.js 22+."
+    echo "Install a supported runtime system-wide so the Jellyfin service can find it in PATH."
+    echo "Deno installation guide: https://docs.deno.com/runtime/getting_started/installation/"
+fi
+
+echo
+echo "Setup environment:"
+echo "  Package directory: $APP_DIR"
+echo "  Python executable: $VENV_DIR/bin/python"
+echo
+echo "Next:"
+echo "  1. Edit $CONFIG_FILE and enter your Jellyfin and TMDb API details."
+echo "  2. Set trailer_folder to a writable destination."
+echo "  3. In the Jellyfin Trailer Manager plugin, use the paths shown above."
+echo "  4. Keep dry_run set to true until the first preview succeeds."
