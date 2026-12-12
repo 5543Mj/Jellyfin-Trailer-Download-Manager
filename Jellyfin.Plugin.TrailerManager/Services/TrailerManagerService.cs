@@ -25,7 +25,9 @@ public sealed class TrailerManagerService
             secondsBetweenDownloads = ReadInt(json, "seconds_between_downloads", 20),
             noEnglishRetryDays = ReadInt(json, "no_english_retry_days", 30),
             failedRetryDays = ReadInt(json, "failed_retry_days", 7),
-            dryRun = ReadBool(json, "dry_run", true)
+            dryRun = ReadBool(json, "dry_run", true),
+            trailerDestinationMode = ReadString(json, "trailer_destination_mode", "central"),
+            trailerFolder = ReadString(json, "trailer_folder", "")
         };
     }
 
@@ -37,6 +39,13 @@ public sealed class TrailerManagerService
         var noEnglish = GetInt(settings, "noEnglishRetryDays", 30);
         var failed = GetInt(settings, "failedRetryDays", 7);
         var dryRun = GetBool(settings, "dryRun", true);
+        var destinationMode = GetString(settings, "trailerDestinationMode", "central").Trim().ToLowerInvariant();
+        var trailerFolder = GetString(settings, "trailerFolder", "").Trim();
+
+        if (destinationMode is not ("central" or "alongside"))
+            throw new ArgumentException("Choose either the central folder or alongside-media destination.", "trailerDestinationMode");
+        if (destinationMode == "central" && string.IsNullOrWhiteSpace(trailerFolder))
+            throw new ArgumentException("Enter a central trailer folder, or choose alongside-media mode.", "trailerFolder");
 
         if (max is < 1 or > 100) throw new ArgumentOutOfRangeException("maxDownloadAttemptsPerRun", "Choose 1–100 downloads per run.");
         if (delay is < 0 or > 3600) throw new ArgumentOutOfRangeException("secondsBetweenDownloads", "Choose 0–3600 seconds.");
@@ -52,6 +61,9 @@ public sealed class TrailerManagerService
             root["no_english_retry_days"] = noEnglish;
             root["failed_retry_days"] = failed;
             root["dry_run"] = dryRun;
+            root["trailer_destination_mode"] = destinationMode;
+            if (!string.IsNullOrWhiteSpace(trailerFolder))
+                root["trailer_folder"] = trailerFolder;
             WriteConfig(root);
         }
     }
@@ -226,6 +238,11 @@ public sealed class TrailerManagerService
         try { return root[key]?.GetValue<bool>() ?? fallback; } catch { return fallback; }
     }
 
+    private static string ReadString(JsonObject root, string key, string fallback)
+    {
+        try { return root[key]?.GetValue<string>() ?? fallback; } catch { return fallback; }
+    }
+
     private static int GetInt(JsonObject root, string key, int fallback)
     {
         try { return root[key]?.GetValue<int>() ?? fallback; } catch { return fallback; }
@@ -234,6 +251,11 @@ public sealed class TrailerManagerService
     private static bool GetBool(JsonObject root, string key, bool fallback)
     {
         try { return root[key]?.GetValue<bool>() ?? fallback; } catch { return fallback; }
+    }
+
+    private static string GetString(JsonObject root, string key, string fallback)
+    {
+        try { return root[key]?.GetValue<string>() ?? fallback; } catch { return fallback; }
     }
 
     private static string ReadText(string path)
