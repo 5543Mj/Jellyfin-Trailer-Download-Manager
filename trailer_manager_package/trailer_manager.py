@@ -609,10 +609,10 @@ def main() -> int:
                         ffmpeg_path = os.path.expanduser(str(config.get("ffmpeg_path") or shutil.which("ffmpeg") or ""))
                         if not ffmpeg_path or not Path(ffmpeg_path).exists():
                             raise ManagerError("FFmpeg is required to merge separate streams but was not found. Set ffmpeg_path in config.json.")
-                        log.info("Selected %sp %s separate streams for %s; FFmpeg will merge with stream copy only (no re-encoding).", height, ext, title)
+                        log.debug("Selected %sp %s separate streams for %s.", height, ext, title)
                     else:
                         ffmpeg_path = None
-                        log.info("Selected %sp %s single-file format for %s; no merge needed.", height, ext, title)
+                        log.debug("Selected %sp %s single-file format for %s.", height, ext, title)
 
                     if dry_run:
                         log.info("DRY RUN: would download %s as %s%s.", title, target["output_stem"], "." + ext)
