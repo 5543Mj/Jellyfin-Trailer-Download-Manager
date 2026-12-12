@@ -8,6 +8,8 @@ namespace Jellyfin.Plugin.TrailerManager.Services;
 /// <summary>Controls the companion downloader without exposing its private credentials.</summary>
 public sealed class TrailerManagerService
 {
+    private sealed record ResolvedPath(string Path, string Source);
+
     private readonly object _gate = new();
     private readonly Queue<string> _output = new();
     private bool _running;
@@ -79,15 +81,16 @@ public sealed class TrailerManagerService
 
     public object GetStatus()
     {
-        var dir = PackageDirectory();
+        var package = ResolvePackageDirectory();
+        var dir = package.Path;
         var script = Path.Combine(dir, "trailer_manager.py");
         var config = Path.Combine(dir, "config.json");
-        var python = PythonPath();
+        var python = ResolvePythonExecutable(dir);
         var diagnostics = new List<string>();
         if (!Directory.Exists(dir)) diagnostics.Add("Package directory not found: " + dir);
         if (!File.Exists(script)) diagnostics.Add("trailer_manager.py not found.");
         if (!File.Exists(config)) diagnostics.Add("config.json not found.");
-        if (!File.Exists(python)) diagnostics.Add("Python executable not found: " + python);
+        if (!File.Exists(python.Path)) diagnostics.Add("Python executable not found: " + python.Path);
 
         string[] output;
         bool running;
@@ -118,6 +121,10 @@ public sealed class TrailerManagerService
         {
             isReady = diagnostics.Count == 0,
             diagnostics,
+            packageDirectory = dir,
+            packageDirectorySource = package.Source,
+            pythonExecutable = python.Path,
+            pythonExecutableSource = python.Source,
             isRunning = running,
             exitCode,
             error,
@@ -223,18 +230,110 @@ public sealed class TrailerManagerService
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 
-    private static string PackageDirectory()
+    private static string PackageDirectory() => ResolvePackageDirectory().Path;
+
+    private static string PythonPath() => ResolvePythonExecutable(PackageDirectory()).Path;
+
+    private static ResolvedPath ResolvePackageDirectory()
     {
-        var value = Plugin.Instance?.Configuration.PackageDirectory ?? "/mnt/media/Trailers/trailer_manager_package";
-        if (string.IsNullOrWhiteSpace(value)) throw new InvalidOperationException("Set the downloader package directory in the plugin dashboard.");
-        return Path.GetFullPath(Environment.ExpandEnvironmentVariables(value));
+        var configured = Plugin.Instance?.Configuration.PackageDirectory;
+        if (!string.IsNullOrWhiteSpace(configured))
+            return new ResolvedPath(Path.GetFullPath(Environment.ExpandEnvironmentVariables(configured.Trim())), "manual override");
+
+        var candidates = new List<(string Path, string Source)>();
+
+        void AddCandidate(string? path, string source)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return;
+            try
+            {
+                var fullPath = Path.GetFullPath(Environment.ExpandEnvironmentVariables(path.Trim()));
+                if (!candidates.Any(item => string.Equals(item.Path, fullPath, StringComparison.OrdinalIgnoreCase)))
+                    candidates.Add((fullPath, source));
+            }
+            catch { }
+        }
+
+        AddCandidate(Environment.GetEnvironmentVariable("TRAILER_MANAGER_PACKAGE_DIR"), "TRAILER_MANAGER_PACKAGE_DIR environment variable");
+        AddCandidate(Path.Combine(AppContext.BaseDirectory, "trailer_manager_package"), "package bundled with the plugin");
+        AddCandidate("/opt/trailer-manager/package", "common Linux package location");
+        AddCandidate("/opt/trailer-manager", "common Linux package location");
+        AddCandidate("/mnt/media/Trailers/trailer_manager_package", "documented server package location");
+        AddCandidate("/var/lib/jellyfin/trailer-manager/package", "Jellyfin data location");
+
+        var readyPackage = candidates.FirstOrDefault(item =>
+            File.Exists(Path.Combine(item.Path, "trailer_manager.py")) &&
+            File.Exists(Path.Combine(item.Path, "config.json")));
+        if (!string.IsNullOrWhiteSpace(readyPackage.Path))
+            return new ResolvedPath(readyPackage.Path, "automatic detection — " + readyPackage.Source);
+
+        var scriptPackage = candidates.FirstOrDefault(item =>
+            File.Exists(Path.Combine(item.Path, "trailer_manager.py")));
+        if (!string.IsNullOrWhiteSpace(scriptPackage.Path))
+            return new ResolvedPath(scriptPackage.Path, "automatic detection — " + scriptPackage.Source);
+
+        var existingDirectory = candidates.FirstOrDefault(item => Directory.Exists(item.Path));
+        if (!string.IsNullOrWhiteSpace(existingDirectory.Path))
+            return new ResolvedPath(existingDirectory.Path, "automatic detection — directory found, downloader files incomplete");
+
+        var fallback = candidates.FirstOrDefault();
+        return new ResolvedPath(
+            fallback.Path ?? Path.Combine(AppContext.BaseDirectory, "trailer_manager_package"),
+            "automatic detection — no package found");
     }
 
-    private static string PythonPath()
+    private static ResolvedPath ResolvePythonExecutable(string packageDirectory)
     {
-        var value = Plugin.Instance?.Configuration.PythonExecutable ?? "/opt/trailer-manager/venv/bin/python";
-        if (string.IsNullOrWhiteSpace(value)) throw new InvalidOperationException("Set the Python executable in the plugin dashboard.");
-        return Path.GetFullPath(Environment.ExpandEnvironmentVariables(value));
+        var configured = Plugin.Instance?.Configuration.PythonExecutable;
+        if (!string.IsNullOrWhiteSpace(configured))
+            return new ResolvedPath(Path.GetFullPath(Environment.ExpandEnvironmentVariables(configured.Trim())), "manual override");
+
+        var candidates = new List<(string Path, string Source)>();
+        if (OperatingSystem.IsWindows())
+            candidates.Add((Path.Combine(packageDirectory, ".venv", "Scripts", "python.exe"), "package virtual environment"));
+        else
+            candidates.Add((Path.Combine(packageDirectory, ".venv", "bin", "python"), "package virtual environment"));
+
+        if (!OperatingSystem.IsWindows())
+        {
+            candidates.Add(("/opt/trailer-manager/venv/bin/python", "common Linux virtual environment"));
+            candidates.Add(("/usr/bin/python3", "system Python"));
+            candidates.Add(("/usr/local/bin/python3", "system Python"));
+        }
+
+        foreach (var candidate in candidates)
+        {
+            if (File.Exists(candidate.Path))
+                return new ResolvedPath(Path.GetFullPath(candidate.Path), "automatic detection — " + candidate.Source);
+        }
+
+        var pathNames = OperatingSystem.IsWindows()
+            ? new[] { "python.exe", "python3.exe" }
+            : new[] { "python3", "python" };
+        var fromPath = FindExecutableOnPath(pathNames);
+        if (fromPath is not null)
+            return new ResolvedPath(fromPath, "automatic detection — PATH");
+
+        var fallback = OperatingSystem.IsWindows() ? "python.exe" : "/usr/bin/python3";
+        return new ResolvedPath(fallback, "automatic detection — Python not found");
+    }
+
+    private static string? FindExecutableOnPath(IEnumerable<string> executableNames)
+    {
+        var pathValue = Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrWhiteSpace(pathValue)) return null;
+
+        foreach (var directory in pathValue.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            foreach (var name in executableNames)
+            {
+                var candidate = Path.Combine(directory, name);
+                if (File.Exists(candidate))
+                    return Path.GetFullPath(candidate);
+            }
+        }
+
+        return null;
     }
 
     private static int ReadInt(JsonObject root, string key, int fallback)

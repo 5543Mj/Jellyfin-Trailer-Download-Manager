@@ -8,19 +8,25 @@
     <h1>Trailer Manager</h1>
     <p>Run the companion Python downloader and manage its safe settings. This page is for Jellyfin administrators.</p>
 
-    <h2>Installation paths</h2>
-    <form id="pathsForm">
-      <div class="inputContainer">
-        <label class="inputLabel" for="PackageDirectory">Downloader package directory</label>
-        <input id="PackageDirectory" is="emby-input" type="text" required />
-        <div class="fieldDescription">Folder containing trailer_manager.py and config.json.</div>
-      </div>
-      <div class="inputContainer">
-        <label class="inputLabel" for="PythonExecutable">Python executable</label>
-        <input id="PythonExecutable" is="emby-input" type="text" required />
-      </div>
-      <button is="emby-button" type="submit" class="raised button-submit"><span>Save paths</span></button>
-    </form>
+    <h2>Installation</h2>
+    <pre id="ResolvedPaths" style="white-space:pre-wrap;overflow-wrap:anywhere;">Detecting installation paths...</pre>
+    <p class="fieldDescription">The plugin checks saved overrides first, then common package and Python locations. Custom paths can be entered under Advanced installation path overrides.</p>
+    <details>
+      <summary>Advanced installation path overrides</summary>
+      <form id="pathsForm">
+        <div class="inputContainer">
+          <label class="inputLabel" for="PackageDirectory">Downloader package directory override</label>
+          <input id="PackageDirectory" is="emby-input" type="text" />
+          <div class="fieldDescription">Optional. Leave blank to auto-detect. The folder must contain trailer_manager.py and config.json.</div>
+        </div>
+        <div class="inputContainer">
+          <label class="inputLabel" for="PythonExecutable">Python executable override</label>
+          <input id="PythonExecutable" is="emby-input" type="text" />
+          <div class="fieldDescription">Optional. Leave blank to auto-detect a package virtual environment or Python on the system PATH.</div>
+        </div>
+        <button is="emby-button" type="submit" class="raised button-submit"><span>Save path overrides</span></button>
+      </form>
+    </details>
 
     <h2>Downloader settings</h2>
     <form id="settingsForm">
@@ -141,6 +147,9 @@
       el('Readiness').textContent = s.isReady
         ? 'Ready — downloader files and Python were found.'
         : 'Setup needed: ' + (s.diagnostics || []).join(' ');
+      el('ResolvedPaths').textContent =
+        'Package directory: ' + (s.packageDirectory || 'Not found') + ' [' + (s.packageDirectorySource || 'unknown') + ']\n' +
+        'Python executable: ' + (s.pythonExecutable || 'Not found') + ' [' + (s.pythonExecutableSource || 'unknown') + ']';
       el('Run').disabled = !!s.isRunning || !s.isReady;
       el('Output').textContent = (s.recentOutput || []).join('\n') || 'No output recorded yet.';
       el('Queue').textContent = s.manualQueue || 'No queue generated yet.';
@@ -184,7 +193,7 @@
       const result = await ApiClient.updatePluginConfiguration(pluginId, c);
       Dashboard.processPluginConfigurationUpdateResult(result);
       await refresh();
-    } catch (err) { message('Could not save paths: ' + errorText(err)); }
+    } catch (err) { message('Could not save path overrides: ' + errorText(err)); }
     finally { Dashboard.hideLoadingMsg(); }
   });
 

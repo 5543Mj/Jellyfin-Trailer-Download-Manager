@@ -45,8 +45,10 @@ jobs:
           Install the plugin DLL and dependency metadata into a dedicated folder
           under /var/lib/jellyfin/plugins/TrailerManager, then restart Jellyfin.
           The optional trailer_manager_package folder is the companion Python
-          downloader. Copy it to a writable server folder and configure its path
-          in the plugin dashboard. Create a private config.json from the example.
+          downloader. Copy it to a writable server folder and create a private
+          config.json from the example. When the dashboard path overrides are
+          blank, the plugin checks common package and Python locations. Use the
+          Advanced installation path overrides for a custom installation.
           Never commit API keys or live config.json to the public repository.
           EOF
           cd dist

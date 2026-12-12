@@ -3,20 +3,21 @@ using MediaBrowser.Model.Plugins;
 namespace Jellyfin.Plugin.TrailerManager.Configuration;
 
 /// <summary>
-/// Paths used to locate the companion downloader. Credentials remain in the
-/// downloader's private config.json and are never stored in plugin configuration.
+/// Optional path overrides for the companion downloader. Blank values allow
+/// the service to detect common package and Python locations automatically.
+/// Credentials remain in the downloader's private config.json.
 /// </summary>
 public sealed class PluginConfiguration : BasePluginConfiguration
 {
     /// <summary>
-    /// Gets or sets the folder containing trailer_manager.py and config.json.
-    /// Blank by default so a new installation must select its own package folder.
+    /// Gets or sets an optional folder containing trailer_manager.py and config.json.
+    /// Blank enables automatic detection of known package locations.
     /// </summary>
     public string PackageDirectory { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets the Python interpreter used to run the downloader.
-    /// Blank by default so a new installation must select its own interpreter.
+    /// Gets or sets an optional Python interpreter path.
+    /// Blank enables detection of the package virtual environment or system Python.
     /// </summary>
     public string PythonExecutable { get; set; } = string.Empty;
 }

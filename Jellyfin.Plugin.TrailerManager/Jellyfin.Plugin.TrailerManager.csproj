@@ -3,7 +3,7 @@
     <TargetFramework>net9.0</TargetFramework>
     <AssemblyName>Jellyfin.Plugin.TrailerManager</AssemblyName>
     <RootNamespace>Jellyfin.Plugin.TrailerManager</RootNamespace>
-    <Version>0.2.0.0</Version>
+    <Version>0.3.0.0</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
