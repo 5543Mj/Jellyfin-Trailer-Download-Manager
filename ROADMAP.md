@@ -13,9 +13,9 @@ This project is being developed and tested first on one Jellyfin 10.11.11 server
 - [x] Deno 2.9.9 installed system-wide and confirmed accessible to the `jellyfin` account.
 - [x] Verify yt-dlp's YouTube extraction through the Jellyfin service environment with Deno available; a real 720p WebM download completed.
 - [x] Test one real download from the temporary package using a separate temporary trailer output folder (14 MB `9.webm` created successfully).
-- [x] Add selectable 480p, 720p, 1080p, and 2K (1440p) options, tried highest enabled to lowest (automated tests added; CI run pending).
-- [x] Allow zero-day retry intervals so failed/no-English entries can be retried on the next manual scan (automated tests added; CI run pending).
-- [ ] Latest GitHub Actions build and Python tests for resolution/retry settings.
+- [x] Add selectable 480p, 720p, 1080p, and 2K (1440p) options, tried highest enabled to lowest; automated tests passed.
+- [x] Allow zero-day retry intervals so failed/no-English entries can be retried on the next manual scan; automated tests passed.
+- [x] GitHub Actions Python validation, unit tests, .NET plugin build, and release artifact assembly passed.
 - [ ] Add a clean first-run guide and dependency diagnostics.
 - [ ] Create GitHub Releases and a Jellyfin repository manifest.
 
