@@ -4,6 +4,7 @@
   "jellyfin_api_key": "PASTE_JELLYFIN_API_KEY",
   "tmdb_api_key": "PASTE_TMDB_API_KEY",
   "trailer_folder": "/path/to/your/Jellyfin/Trailers",
+  "trailer_destination_mode": "central",
 
   "yt_dlp_path": "yt-dlp",
   "ffmpeg_path": "",
