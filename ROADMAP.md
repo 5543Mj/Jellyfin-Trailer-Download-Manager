@@ -10,7 +10,8 @@ This project is being developed and tested first on one Jellyfin 10.11.11 server
 - [x] Preview scan has been tested on the development server.
 - [x] One real trailer download has been tested through the plugin.
 - [x] Linux ARM64 installer: temporary virtual environment, yt-dlp and yt-dlp-ejs installed, FFmpeg/ffprobe detected, config preserved, and Jellyfin dry-run completed successfully.
-- [ ] Add/install a supported JavaScript runtime (Deno 2.3+) and verify yt-dlp through the Jellyfin service environment.
+- [x] Deno 2.9.9 installed system-wide and confirmed accessible to the `jellyfin` account.
+- [ ] Verify yt-dlp's YouTube extraction through the Jellyfin service environment with Deno available.
 - [ ] Test one real download from the temporary package using a separate temporary trailer output folder.
 - [ ] Add a clean first-run guide and dependency diagnostics.
 - [ ] Create GitHub Releases and a Jellyfin repository manifest.
@@ -23,13 +24,16 @@ This project is being developed and tested first on one Jellyfin 10.11.11 server
 - [ ] Add per-library scan controls: individual movie-library toggles and TV-series-library toggles, plus a master switch for TV series.
 - [ ] Provide clear Linux ARM64 and x86-64 setup first, followed by Windows and macOS helpers.
 
-
-
 ## Requested usability improvements
 
 - [ ] Automatically determine the companion downloader's installation directory from the plugin-managed package location.
 - [ ] Remove the package-directory and Python-executable text boxes from the normal settings page; show detected paths as read-only status. Keep an advanced override only if portability requires it.
 - [ ] Have the plugin install/update the companion package into its managed location and automatically point the runner at the matching virtual environment.
+- [ ] Add a trailer destination setting with two clear modes: a configurable central folder, or alongside each matching movie/TV-series folder.
+- [ ] In the alongside mode, use Jellyfin's documented trailer file suffix (for example, `Movie Name (2020).trailer.mp4`) so Jellyfin identifies the video as a trailer extra rather than another movie version.
+- [ ] For TV series, place the single series trailer in that series' folder, not in an individual episode folder.
+- [ ] Make the plugin/downloader check the selected destination mode when deciding whether a trailer already exists, and avoid duplicate downloads.
+- [ ] Validate write access to each destination as the downloader runs under the `jellyfin` account; show a useful error when a media folder is not writable.
 - [ ] Detect the actual Jellyfin trailer output folder and use it as the default destination where the downloader can safely write.
 
 ## Dashboard improvements
