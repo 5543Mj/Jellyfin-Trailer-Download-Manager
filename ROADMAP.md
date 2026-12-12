@@ -9,7 +9,9 @@ This project is being developed and tested first on one Jellyfin 10.11.11 server
 - [x] Plugin can start the companion Python process.
 - [x] Preview scan has been tested on the development server.
 - [x] One real trailer download has been tested through the plugin.
-- [ ] Test the distributable package and Linux installer in a separate temporary directory.
+- [x] Linux ARM64 installer: temporary virtual environment, yt-dlp and yt-dlp-ejs installed, FFmpeg/ffprobe detected, config preserved, and Jellyfin dry-run completed successfully.
+- [ ] Add/install a supported JavaScript runtime (Deno 2.3+) and verify yt-dlp through the Jellyfin service environment.
+- [ ] Test one real download from the temporary package using a separate temporary trailer output folder.
 - [ ] Add a clean first-run guide and dependency diagnostics.
 - [ ] Create GitHub Releases and a Jellyfin repository manifest.
 
