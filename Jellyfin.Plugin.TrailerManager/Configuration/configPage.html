@@ -34,8 +34,29 @@
       </div>
       <div class="inputContainer">
         <label class="inputLabel" for="NoEnglishDays">No-English retry days</label>
-        <input id="NoEnglishDays" is="emby-input" type="number" min="1" max="3650" required />
+        <input id="NoEnglishDays" is="emby-input" type="number" min="0" max="3650" required />
       </div>
+      <h3>Trailer resolutions</h3>
+      <p class="fieldDescription">The downloader tries enabled resolutions from highest to lowest. At each resolution, WebM is preferred over MP4.</p>
+      <div class="inputContainer">
+        <label class="emby-checkbox-label">
+          <input id="Resolution1440" is="emby-checkbox" type="checkbox" />
+          <span>2K (1440p)</span>
+        </label>
+        <label class="emby-checkbox-label">
+          <input id="Resolution1080" is="emby-checkbox" type="checkbox" />
+          <span>1080p</span>
+        </label>
+        <label class="emby-checkbox-label">
+          <input id="Resolution720" is="emby-checkbox" type="checkbox" />
+          <span>720p</span>
+        </label>
+        <label class="emby-checkbox-label">
+          <input id="Resolution480" is="emby-checkbox" type="checkbox" />
+          <span>480p</span>
+        </label>
+      </div>
+
       <h3>Trailer destination</h3>
       <div class="inputContainer">
         <label class="inputLabel" for="TrailerDestinationMode">Save trailers</label>
@@ -52,13 +73,13 @@
       </div>
       <div class="inputContainer">
         <label class="inputLabel" for="FailedDays">Failed-download retry days</label>
-        <input id="FailedDays" is="emby-input" type="number" min="1" max="3650" required />
+        <input id="FailedDays" is="emby-input" type="number" min="0" max="3650" required />
       </div>
       <label class="emby-checkbox-label">
         <input id="DryRun" is="emby-checkbox" type="checkbox" />
         <span>Dry run / preview only — do not download trailers</span>
       </label>
-      <p class="fieldDescription">Retry periods have a minimum of one day, matching the downloader's current behavior.</p>
+      <p class="fieldDescription">Set either retry period to 0 to retry those items on every manual scan. Positive values wait that many days before retrying.</p>
       <button is="emby-button" type="submit" class="raised button-submit"><span>Save downloader settings</span></button>
     </form>
 
@@ -104,6 +125,11 @@
     el('DryRun').checked = !!s.dryRun;
     el('TrailerDestinationMode').value = s.trailerDestinationMode || 'central';
     el('TrailerFolder').value = s.trailerFolder || '';
+    const enabledResolutions = new Set((s.enabledResolutions || [1080, 720]).map(Number));
+    el('Resolution1440').checked = enabledResolutions.has(1440);
+    el('Resolution1080').checked = enabledResolutions.has(1080);
+    el('Resolution720').checked = enabledResolutions.has(720);
+    el('Resolution480').checked = enabledResolutions.has(480);
     el('Mode').textContent = s.dryRun
       ? 'Preview mode: this scan will not download files.'
       : 'Download mode: this scan may download trailers.';
@@ -164,6 +190,12 @@
 
   el('settingsForm').addEventListener('submit', async function (event) {
     event.preventDefault();
+    const enabledResolutions = [1440, 1080, 720, 480]
+      .filter(height => el('Resolution' + height).checked);
+    if (!enabledResolutions.length) {
+      message('Enable at least one trailer resolution.');
+      return;
+    }
     const settings = {
       maxDownloadAttemptsPerRun: Number(el('MaxAttempts').value),
       secondsBetweenDownloads: Number(el('Delay').value),
@@ -171,7 +203,8 @@
       failedRetryDays: Number(el('FailedDays').value),
       dryRun: el('DryRun').checked,
       trailerDestinationMode: el('TrailerDestinationMode').value,
-      trailerFolder: el('TrailerFolder').value.trim()
+      trailerFolder: el('TrailerFolder').value.trim(),
+      enabledResolutions
     };
     Dashboard.showLoadingMsg();
     try {
