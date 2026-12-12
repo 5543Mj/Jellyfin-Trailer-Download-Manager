@@ -282,25 +282,29 @@ def destination_for_target(
 ) -> tuple[Path, str]:
     """Return the destination folder and output stem for a specific Jellyfin item."""
     if destination_mode == "central":
-        return central_folder, target["output_stem"]
-
-    raw_path = str(target.get("path") or "").strip()
-    if not raw_path:
-        raise ManagerError("Jellyfin did not provide a media path for this item.")
-
-    media_path = Path(raw_path).expanduser()
-    if target["type"] == "Movie":
-        destination = media_path.parent
-    elif media_path.is_dir():
-        # Jellyfin's Series Path is normally the series folder itself.
-        destination = media_path
+        destination = central_folder
+        output_stem = target["output_stem"]
     else:
-        # Be tolerant of servers that return a file path for the Series item.
-        destination = media_path.parent
+        raw_path = str(target.get("path") or "").strip()
+        if not raw_path:
+            raise ManagerError("Jellyfin did not provide a media path for this item.")
+
+        media_path = Path(raw_path).expanduser()
+        if target["type"] == "Movie":
+            destination = media_path.parent
+        elif media_path.is_dir():
+            # Jellyfin's Series Path is normally the series folder itself.
+            destination = media_path
+        else:
+            # Be tolerant of servers that return a file path for the Series item.
+            destination = media_path.parent
+        output_stem = target["output_stem"] + ".trailer"
 
     if not destination.is_dir():
         raise ManagerError(f"Media destination folder does not exist or is inaccessible: {destination}")
-    return destination, target["output_stem"] + ".trailer"
+    if not os.access(destination, os.W_OK | os.X_OK):
+        raise ManagerError(f"The jellyfin account cannot write to the trailer destination folder: {destination}")
+    return destination, output_stem
 
 
 def output_already_exists(target: dict[str, Any], found: set[str]) -> bool:
