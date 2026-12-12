@@ -1,0 +1,244 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Jellyfin.Plugin.TrailerManager.Services;
+
+/// <summary>Controls the companion downloader without exposing its private credentials.</summary>
+public sealed class TrailerManagerService
+{
+    private readonly object _gate = new();
+    private readonly Queue<string> _output = new();
+    private bool _running;
+    private int? _exitCode;
+    private string? _error;
+    private DateTimeOffset? _started;
+    private DateTimeOffset? _finished;
+
+    public object GetSettings()
+    {
+        var json = ReadConfig();
+        return new
+        {
+            maxDownloadAttemptsPerRun = ReadInt(json, "max_download_attempts_per_run", 3),
+            secondsBetweenDownloads = ReadInt(json, "seconds_between_downloads", 20),
+            noEnglishRetryDays = ReadInt(json, "no_english_retry_days", 30),
+            failedRetryDays = ReadInt(json, "failed_retry_days", 7),
+            dryRun = ReadBool(json, "dry_run", true)
+        };
+    }
+
+    public void SaveSettings(JsonObject settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var max = GetInt(settings, "maxDownloadAttemptsPerRun", 3);
+        var delay = GetInt(settings, "secondsBetweenDownloads", 20);
+        var noEnglish = GetInt(settings, "noEnglishRetryDays", 30);
+        var failed = GetInt(settings, "failedRetryDays", 7);
+        var dryRun = GetBool(settings, "dryRun", true);
+
+        if (max is < 1 or > 100) throw new ArgumentOutOfRangeException("maxDownloadAttemptsPerRun", "Choose 1–100 downloads per run.");
+        if (delay is < 0 or > 3600) throw new ArgumentOutOfRangeException("secondsBetweenDownloads", "Choose 0–3600 seconds.");
+        if (noEnglish is < 1 or > 3650) throw new ArgumentOutOfRangeException("noEnglishRetryDays", "Retry periods must be at least one day.");
+        if (failed is < 1 or > 3650) throw new ArgumentOutOfRangeException("failedRetryDays", "Retry periods must be at least one day.");
+
+        lock (_gate)
+        {
+            if (_running) throw new InvalidOperationException("Cannot change settings while a scan is running.");
+            var root = ReadConfig();
+            root["max_download_attempts_per_run"] = max;
+            root["seconds_between_downloads"] = delay;
+            root["no_english_retry_days"] = noEnglish;
+            root["failed_retry_days"] = failed;
+            root["dry_run"] = dryRun;
+            WriteConfig(root);
+        }
+    }
+
+    public object GetStatus()
+    {
+        var dir = PackageDirectory();
+        var script = Path.Combine(dir, "trailer_manager.py");
+        var config = Path.Combine(dir, "config.json");
+        var python = PythonPath();
+        var diagnostics = new List<string>();
+        if (!Directory.Exists(dir)) diagnostics.Add("Package directory not found: " + dir);
+        if (!File.Exists(script)) diagnostics.Add("trailer_manager.py not found.");
+        if (!File.Exists(config)) diagnostics.Add("config.json not found.");
+        if (!File.Exists(python)) diagnostics.Add("Python executable not found: " + python);
+
+        string[] output;
+        bool running;
+        int? exitCode;
+        string? error;
+        DateTimeOffset? started;
+        DateTimeOffset? finished;
+        lock (_gate)
+        {
+            output = _output.ToArray();
+            running = _running;
+            exitCode = _exitCode;
+            error = _error;
+            started = _started;
+            finished = _finished;
+        }
+
+        var log = Path.Combine(dir, "trailer_manager.log");
+        if (output.Length == 0 && File.Exists(log))
+        {
+            try { output = File.ReadLines(log).TakeLast(60).ToArray(); } catch { }
+        }
+
+        var queuePath = Path.Combine(dir, "Trailer Download Manual Queue.txt");
+        var queueText = File.Exists(queuePath) ? ReadText(queuePath) : "No manual queue has been generated yet.";
+
+        return new
+        {
+            isReady = diagnostics.Count == 0,
+            diagnostics,
+            isRunning = running,
+            exitCode,
+            error,
+            startedAt = started,
+            finishedAt = finished,
+            recentOutput = output,
+            manualQueue = queueText
+        };
+    }
+
+    public void StartScan()
+    {
+        lock (_gate)
+        {
+            if (_running) throw new InvalidOperationException("A trailer scan is already running.");
+            var status = (dynamic)GetStatus();
+            if (!(bool)status.isReady) throw new InvalidOperationException("Downloader setup is incomplete. Check the status diagnostics.");
+
+            var start = new ProcessStartInfo
+            {
+                FileName = PythonPath(),
+                WorkingDirectory = PackageDirectory(),
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+            start.ArgumentList.Add("-u");
+            start.ArgumentList.Add(Path.Combine(PackageDirectory(), "trailer_manager.py"));
+            start.Environment["PYTHONUNBUFFERED"] = "1";
+
+            _running = true;
+            _exitCode = null;
+            _error = null;
+            _started = DateTimeOffset.Now;
+            _finished = null;
+            _output.Clear();
+            _ = Task.Run(() => ExecuteAsync(start));
+        }
+    }
+
+    private async Task ExecuteAsync(ProcessStartInfo start)
+    {
+        try
+        {
+            using var process = new Process { StartInfo = start };
+            if (!process.Start()) throw new InvalidOperationException("Could not start Python.");
+            var stdout = CaptureAsync(process.StandardOutput, "INFO");
+            var stderr = CaptureAsync(process.StandardError, "ERROR");
+            await process.WaitForExitAsync().ConfigureAwait(false);
+            await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
+            lock (_gate)
+            {
+                _exitCode = process.ExitCode;
+                if (process.ExitCode != 0) _error = "Downloader exited with code " + process.ExitCode + ".";
+                _finished = DateTimeOffset.Now;
+            }
+            AddOutput("Downloader finished with exit code " + process.ExitCode + ".");
+        }
+        catch (Exception ex)
+        {
+            lock (_gate) { _error = ex.Message; _finished = DateTimeOffset.Now; }
+            AddOutput("ERROR: " + ex.Message);
+        }
+        finally
+        {
+            lock (_gate) _running = false;
+        }
+    }
+
+    private async Task CaptureAsync(StreamReader reader, string prefix)
+    {
+        while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line) AddOutput(prefix + " | " + line);
+    }
+
+    private void AddOutput(string line)
+    {
+        lock (_gate)
+        {
+            _output.Enqueue(DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss") + " | " + line);
+            while (_output.Count > 80) _output.Dequeue();
+        }
+    }
+
+    private static JsonObject ReadConfig()
+    {
+        var path = Path.Combine(PackageDirectory(), "config.json");
+        return JsonNode.Parse(File.ReadAllText(path)) as JsonObject
+            ?? throw new InvalidDataException("Downloader config.json must contain a JSON object.");
+    }
+
+    private static void WriteConfig(JsonObject root)
+    {
+        var path = Path.Combine(PackageDirectory(), "config.json");
+        var temp = path + ".tmp";
+        try
+        {
+            File.WriteAllText(temp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
+            File.Move(temp, path, true);
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+    }
+
+    private static string PackageDirectory()
+    {
+        var value = Plugin.Instance?.Configuration.PackageDirectory ?? "/mnt/media/Trailers/trailer_manager_package";
+        if (string.IsNullOrWhiteSpace(value)) throw new InvalidOperationException("Set the downloader package directory in the plugin dashboard.");
+        return Path.GetFullPath(Environment.ExpandEnvironmentVariables(value));
+    }
+
+    private static string PythonPath()
+    {
+        var value = Plugin.Instance?.Configuration.PythonExecutable ?? "/opt/trailer-manager/venv/bin/python";
+        if (string.IsNullOrWhiteSpace(value)) throw new InvalidOperationException("Set the Python executable in the plugin dashboard.");
+        return Path.GetFullPath(Environment.ExpandEnvironmentVariables(value));
+    }
+
+    private static int ReadInt(JsonObject root, string key, int fallback)
+    {
+        try { return root[key]?.GetValue<int>() ?? fallback; } catch { return fallback; }
+    }
+
+    private static bool ReadBool(JsonObject root, string key, bool fallback)
+    {
+        try { return root[key]?.GetValue<bool>() ?? fallback; } catch { return fallback; }
+    }
+
+    private static int GetInt(JsonObject root, string key, int fallback)
+    {
+        try { return root[key]?.GetValue<int>() ?? fallback; } catch { return fallback; }
+    }
+
+    private static bool GetBool(JsonObject root, string key, bool fallback)
+    {
+        try { return root[key]?.GetValue<bool>() ?? fallback; } catch { return fallback; }
+    }
+
+    private static string ReadText(string path)
+    {
+        try { return File.ReadAllText(path, Encoding.UTF8); }
+        catch { return "The manual queue could not be read."; }
+    }
+}
