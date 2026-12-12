@@ -69,7 +69,8 @@ After the installer creates the file, edit `config.json` and provide:
 - `jellyfin_user_id`: Jellyfin user ID used to enumerate that user's library views.
 - `jellyfin_api_key`: a Jellyfin API key.
 - `tmdb_api_key`: a TMDb API key.
-- `trailer_folder`: central folder where completed trailer files should be saved.
+- `trailer_folder`: central folder where completed trailer files should be saved when central mode is selected.
+- `trailer_destination_mode`: choose `central` (default) or `alongside`. Alongside mode puts each movie's trailer in the movie's folder and each series trailer in the series folder, named like `Movie Name (2020).trailer.mp4`. It uses Jellyfin's trailer-extra filename suffix and requires the `jellyfin` account to have write access to each media folder.
 
 The example starts conservatively with TV scanning disabled. An empty `movie_library_names` list means all movie libraries are included. To scan TV series, set `include_tv_series` to true and list the exact series library names in `tv_library_names`.
 
