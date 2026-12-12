@@ -33,7 +33,8 @@ STATE_PATH = SCRIPT_DIR / "trailer_manager_state.json"
 LOG_PATH = SCRIPT_DIR / "trailer_manager.log"
 REPORT_NAME = "Trailer Download Manual Queue.txt"
 VIDEO_EXTENSIONS = {".webm", ".mp4", ".mkv", ".m4v", ".mov", ".avi", ".wmv", ".mpg", ".mpeg", ".ts", ".ogv"}
-RESOLUTION_ORDER = (720, 1080)
+SUPPORTED_RESOLUTIONS = (480, 720, 1080, 1440)
+DEFAULT_ENABLED_RESOLUTIONS = (1080, 720)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -69,6 +70,7 @@ def load_config() -> dict[str, Any]:
     config.setdefault("seconds_between_downloads", 20)
     config.setdefault("no_english_retry_days", 30)
     config.setdefault("failed_retry_days", 7)
+    config.setdefault("enabled_resolutions", list(DEFAULT_ENABLED_RESOLUTIONS))
     config.setdefault("yt_dlp_path", "yt-dlp")
     config.setdefault("ffmpeg_path", "/usr/bin/ffmpeg")
     config.setdefault("dry_run", False)
@@ -77,6 +79,20 @@ def load_config() -> dict[str, Any]:
     if destination_mode not in {"central", "alongside"}:
         raise ManagerError("trailer_destination_mode must be 'central' or 'alongside'.")
     config["trailer_destination_mode"] = destination_mode
+
+    enabled_resolutions = config.get("enabled_resolutions", list(DEFAULT_ENABLED_RESOLUTIONS))
+    if not isinstance(enabled_resolutions, list):
+        raise ManagerError("enabled_resolutions must be a list of resolution heights.")
+    try:
+        enabled_resolutions = sorted(
+            {int(height) for height in enabled_resolutions if int(height) in SUPPORTED_RESOLUTIONS},
+            reverse=True,
+        )
+    except (TypeError, ValueError):
+        raise ManagerError("enabled_resolutions contains an invalid resolution.")
+    if not enabled_resolutions:
+        raise ManagerError("Enable at least one trailer resolution (480p, 720p, 1080p, or 2K/1440p).")
+    config["enabled_resolutions"] = enabled_resolutions
     return config
 
 
@@ -396,15 +412,22 @@ def _best_by_bitrate(formats: list[dict[str, Any]], bitrate_keys: tuple[str, ...
     return max(formats, key=score)
 
 
-def choose_download_format(info: dict[str, Any]) -> dict[str, Any] | None:
-    """Choose a single muxed format or a compatible video+audio pair.
+def choose_download_format(
+    info: dict[str, Any],
+    enabled_resolutions: list[int] | tuple[int, ...] | None = None,
+) -> dict[str, Any] | None:
+    """Choose the highest available enabled resolution, then fall back lower.
 
-    Order is 720p, 1080p. At each height, prefer WebM, then MP4.
-    Separate streams are returned as a format selector for yt-dlp to merge.
+    At each height, prefer WebM, then MP4. Separate streams are returned as a
+    format selector for yt-dlp to merge.
     """
     formats = [f for f in (info.get("formats") or []) if f.get("has_drm") is not True]
+    resolutions = sorted(
+        set(enabled_resolutions or DEFAULT_ENABLED_RESOLUTIONS).intersection(SUPPORTED_RESOLUTIONS),
+        reverse=True,
+    )
 
-    for wanted_height in RESOLUTION_ORDER:
+    for wanted_height in resolutions:
         for container in ("webm", "mp4"):
             # Avoid FFmpeg entirely when a single file already contains both streams.
             direct = [
@@ -589,8 +612,9 @@ def main() -> int:
         central_found_files = existing_stems(trailer_folder) if destination_mode == "central" else set()
         max_attempts = max(1, int(config.get("max_download_attempts_per_run", 3)))
         pause_seconds = max(0, int(config.get("seconds_between_downloads", 20)))
-        no_english_days = max(1, int(config.get("no_english_retry_days", 30)))
-        failed_days = max(1, int(config.get("failed_retry_days", 7)))
+        no_english_days = max(0, int(config.get("no_english_retry_days", 30)))
+        failed_days = max(0, int(config.get("failed_retry_days", 7)))
+        enabled_resolutions = config["enabled_resolutions"]
         dry_run = bool(config.get("dry_run", False))
 
         summary = {"downloaded": 0, "existing": 0, "attempted": 0}
@@ -668,9 +692,10 @@ def main() -> int:
             try:
                 log.info("Checking formats for %s (%s).", title, video.get("name", "English trailer"))
                 info = run_ytdlp_json(executable, video_url)
-                fmt = choose_download_format(info)
+                fmt = choose_download_format(info, enabled_resolutions)
                 if not fmt:
-                    reason = "No compatible English audio+video combination found at 720p or 1080p. No conversion was attempted."
+                    enabled_labels = ", ".join(f"{height}p" if height != 1440 else "2K (1440p)" for height in enabled_resolutions)
+                    reason = f"No compatible English audio+video combination found at enabled resolutions ({enabled_labels}). No conversion was attempted."
                     state_items[key] = {"status": "failed", "reason": reason, "checked_at": now_iso}
                     unresolved.append({**reason_prefix, "reason": reason})
                 else:
