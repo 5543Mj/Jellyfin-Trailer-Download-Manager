@@ -27,7 +27,8 @@ public sealed class TrailerManagerService
             failedRetryDays = ReadInt(json, "failed_retry_days", 7),
             dryRun = ReadBool(json, "dry_run", true),
             trailerDestinationMode = ReadString(json, "trailer_destination_mode", "central"),
-            trailerFolder = ReadString(json, "trailer_folder", "")
+            trailerFolder = ReadString(json, "trailer_folder", ""),
+            enabledResolutions = ReadIntArray(json, "enabled_resolutions", new[] { 1080, 720 })
         };
     }
 
@@ -41,6 +42,10 @@ public sealed class TrailerManagerService
         var dryRun = GetBool(settings, "dryRun", true);
         var destinationMode = GetString(settings, "trailerDestinationMode", "central").Trim().ToLowerInvariant();
         var trailerFolder = GetString(settings, "trailerFolder", "").Trim();
+        var enabledResolutions = GetIntArray(settings, "enabledResolutions", new[] { 1080, 720 });
+
+        if (enabledResolutions.Length == 0 || enabledResolutions.Any(value => value is not (480 or 720 or 1080 or 1440)))
+            throw new ArgumentException("Enable at least one supported resolution: 480p, 720p, 1080p, or 2K (1440p).", "enabledResolutions");
 
         if (destinationMode is not ("central" or "alongside"))
             throw new ArgumentException("Choose either the central folder or alongside-media destination.", "trailerDestinationMode");
@@ -49,8 +54,8 @@ public sealed class TrailerManagerService
 
         if (max is < 1 or > 100) throw new ArgumentOutOfRangeException("maxDownloadAttemptsPerRun", "Choose 1–100 downloads per run.");
         if (delay is < 0 or > 3600) throw new ArgumentOutOfRangeException("secondsBetweenDownloads", "Choose 0–3600 seconds.");
-        if (noEnglish is < 1 or > 3650) throw new ArgumentOutOfRangeException("noEnglishRetryDays", "Retry periods must be at least one day.");
-        if (failed is < 1 or > 3650) throw new ArgumentOutOfRangeException("failedRetryDays", "Retry periods must be at least one day.");
+        if (noEnglish is < 0 or > 3650) throw new ArgumentOutOfRangeException("noEnglishRetryDays", "Choose 0–3650 days. Set 0 to retry on the next manual scan.");
+        if (failed is < 0 or > 3650) throw new ArgumentOutOfRangeException("failedRetryDays", "Choose 0–3650 days. Set 0 to retry on the next manual scan.");
 
         lock (_gate)
         {
@@ -64,6 +69,10 @@ public sealed class TrailerManagerService
             root["trailer_destination_mode"] = destinationMode;
             if (!string.IsNullOrWhiteSpace(trailerFolder))
                 root["trailer_folder"] = trailerFolder;
+            var resolutionArray = new JsonArray();
+            foreach (var resolution in enabledResolutions.Distinct().OrderByDescending(value => value))
+                resolutionArray.Add(resolution);
+            root["enabled_resolutions"] = resolutionArray;
             WriteConfig(root);
         }
     }
@@ -241,6 +250,30 @@ public sealed class TrailerManagerService
     private static string ReadString(JsonObject root, string key, string fallback)
     {
         try { return root[key]?.GetValue<string>() ?? fallback; } catch { return fallback; }
+    }
+
+    private static int[] ReadIntArray(JsonObject root, string key, int[] fallback)
+    {
+        try
+        {
+            if (root[key] is not JsonArray array) return fallback;
+            return array.Select(node => node?.GetValue<int>() ?? 0).Distinct().OrderByDescending(value => value).ToArray();
+        }
+        catch { return fallback; }
+    }
+
+    private static int[] GetIntArray(JsonObject root, string key, int[] fallback)
+    {
+        if (!root.TryGetPropertyValue(key, out var node) || node is null) return fallback;
+        if (node is not JsonArray array) throw new ArgumentException("Resolution choices must be a JSON array.", key);
+        try
+        {
+            return array.Select(item => item?.GetValue<int>() ?? 0).Distinct().OrderByDescending(value => value).ToArray();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or FormatException)
+        {
+            throw new ArgumentException("Resolution choices must contain whole-number heights.", key);
+        }
     }
 
     private static int GetInt(JsonObject root, string key, int fallback)
