@@ -1,0 +1,14 @@
+**/bin/
+**/obj/
+publish/
+dist/
+*.user
+*.suo
+.vscode/
+trailer_manager_package/config.json
+trailer_manager_package/**/config.json
+trailer_manager_package/*.log
+trailer_manager_package/*_state.json
+trailer_manager_package/Trailer Download Manual Queue.txt
+trailer_manager_package/__pycache__/
+trailer_manager_package/**/*.pyc
