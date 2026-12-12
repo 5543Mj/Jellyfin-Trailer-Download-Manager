@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Trailer Manager</title></head>
+<body>
+<div id="TrailerManagerPage" data-role="page" class="page type-interior pluginConfigurationPage"
+     data-require="emby-input,emby-button,emby-checkbox">
+  <div data-role="content"><div class="content-primary">
+    <h1>Trailer Manager</h1>
+    <p>Run the companion Python downloader and manage its safe settings. This page is for Jellyfin administrators.</p>
+
+    <h2>Installation paths</h2>
+    <form id="pathsForm">
+      <div class="inputContainer">
+        <label class="inputLabel" for="PackageDirectory">Downloader package directory</label>
+        <input id="PackageDirectory" is="emby-input" type="text" required />
+        <div class="fieldDescription">Folder containing trailer_manager.py and config.json.</div>
+      </div>
+      <div class="inputContainer">
+        <label class="inputLabel" for="PythonExecutable">Python executable</label>
+        <input id="PythonExecutable" is="emby-input" type="text" required />
+      </div>
+      <button is="emby-button" type="submit" class="raised button-submit"><span>Save paths</span></button>
+    </form>
+
+    <h2>Downloader settings</h2>
+    <form id="settingsForm">
+      <div class="inputContainer">
+        <label class="inputLabel" for="MaxAttempts">Maximum download attempts per run</label>
+        <input id="MaxAttempts" is="emby-input" type="number" min="1" max="100" required />
+      </div>
+      <div class="inputContainer">
+        <label class="inputLabel" for="Delay">Seconds between downloads</label>
+        <input id="Delay" is="emby-input" type="number" min="0" max="3600" required />
+      </div>
+      <div class="inputContainer">
+        <label class="inputLabel" for="NoEnglishDays">No-English retry days</label>
+        <input id="NoEnglishDays" is="emby-input" type="number" min="1" max="3650" required />
+      </div>
+      <div class="inputContainer">
+        <label class="inputLabel" for="FailedDays">Failed-download retry days</label>
+        <input id="FailedDays" is="emby-input" type="number" min="1" max="3650" required />
+      </div>
+      <label class="emby-checkbox-label">
+        <input id="DryRun" is="emby-checkbox" type="checkbox" />
+        <span>Dry run / preview only — do not download trailers</span>
+      </label>
+      <p class="fieldDescription">Retry periods have a minimum of one day, matching the downloader's current behavior.</p>
+      <button is="emby-button" type="submit" class="raised button-submit"><span>Save downloader settings</span></button>
+    </form>
+
+    <h2>Manual scan</h2>
+    <p id="Readiness">Checking downloader...</p>
+    <p id="Mode"></p>
+    <button id="Run" is="emby-button" type="button" class="raised"><span>Run manual scan</span></button>
+    <p id="Message" role="status" aria-live="polite">Idle.</p>
+
+    <h2>Recent activity</h2>
+    <pre id="Output" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;">No output loaded.</pre>
+    <h2>Manual queue</h2>
+    <pre id="Queue" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;">No queue loaded.</pre>
+  </div></div>
+
+<script>
+(function () {
+  const page = document.querySelector('#TrailerManagerPage');
+  const pluginId = 'a74d6279-7e2f-48d5-8ca8-4d7a8dd4c7a1';
+  let timer = null;
+
+  function el(id) { return document.querySelector('#' + id); }
+  function message(text) { el('Message').textContent = text || ''; }
+  function errorText(err) {
+    return err?.responseJSON?.message || err?.responseText || err?.message || 'Request failed. Check the Jellyfin server log.';
+  }
+  function api(method, endpoint, body) {
+    return ApiClient.ajax({
+      type: method,
+      url: ApiClient.getUrl('TrailerManager/' + endpoint),
+      data: body === undefined ? undefined : JSON.stringify(body),
+      contentType: 'application/json',
+      dataType: 'json'
+    });
+  }
+
+  async function loadSettings() {
+    const s = await api('GET', 'Settings');
+    el('MaxAttempts').value = s.maxDownloadAttemptsPerRun;
+    el('Delay').value = s.secondsBetweenDownloads;
+    el('NoEnglishDays').value = s.noEnglishRetryDays;
+    el('FailedDays').value = s.failedRetryDays;
+    el('DryRun').checked = !!s.dryRun;
+    el('Mode').textContent = s.dryRun
+      ? 'Preview mode: this scan will not download files.'
+      : 'Download mode: this scan may download trailers.';
+  }
+
+  async function refresh() {
+    try {
+      const s = await api('GET', 'Status');
+      el('Readiness').textContent = s.isReady
+        ? 'Ready — downloader files and Python were found.'
+        : 'Setup needed: ' + (s.diagnostics || []).join(' ');
+      el('Run').disabled = !!s.isRunning || !s.isReady;
+      el('Output').textContent = (s.recentOutput || []).join('\n') || 'No output recorded yet.';
+      el('Queue').textContent = s.manualQueue || 'No queue generated yet.';
+      if (s.isRunning) message('Scan is running...');
+      else if (s.error) message(s.error);
+      else if (s.exitCode === 0) message('Last scan completed successfully.');
+      else if (s.exitCode !== null && s.exitCode !== undefined) message('Last scan exited with code ' + s.exitCode + '.');
+      else message('Idle.');
+    } catch (err) {
+      el('Readiness').textContent = 'Could not contact the plugin API.';
+      message(errorText(err));
+      el('Run').disabled = true;
+    }
+  }
+
+  page.addEventListener('pageshow', async function () {
+    Dashboard.showLoadingMsg();
+    try {
+      const c = await ApiClient.getPluginConfiguration(pluginId);
+      el('PackageDirectory').value = c.PackageDirectory || '';
+      el('PythonExecutable').value = c.PythonExecutable || '';
+      await loadSettings();
+      await refresh();
+    } catch (err) { message(errorText(err)); }
+    finally { Dashboard.hideLoadingMsg(); }
+    if (timer) clearInterval(timer);
+    timer = setInterval(refresh, 4000);
+  });
+
+  page.addEventListener('pagehide', function () {
+    if (timer) { clearInterval(timer); timer = null; }
+  });
+
+  el('pathsForm').addEventListener('submit', async function (event) {
+    event.preventDefault();
+    Dashboard.showLoadingMsg();
+    try {
+      const c = await ApiClient.getPluginConfiguration(pluginId);
+      c.PackageDirectory = el('PackageDirectory').value.trim();
+      c.PythonExecutable = el('PythonExecutable').value.trim();
+      const result = await ApiClient.updatePluginConfiguration(pluginId, c);
+      Dashboard.processPluginConfigurationUpdateResult(result);
+      await refresh();
+    } catch (err) { message('Could not save paths: ' + errorText(err)); }
+    finally { Dashboard.hideLoadingMsg(); }
+  });
+
+  el('settingsForm').addEventListener('submit', async function (event) {
+    event.preventDefault();
+    const settings = {
+      maxDownloadAttemptsPerRun: Number(el('MaxAttempts').value),
+      secondsBetweenDownloads: Number(el('Delay').value),
+      noEnglishRetryDays: Number(el('NoEnglishDays').value),
+      failedRetryDays: Number(el('FailedDays').value),
+      dryRun: el('DryRun').checked
+    };
+    Dashboard.showLoadingMsg();
+    try {
+      await api('POST', 'Settings', settings);
+      await loadSettings();
+      message('Downloader settings saved.');
+      await refresh();
+    } catch (err) { message('Could not save settings: ' + errorText(err)); }
+    finally { Dashboard.hideLoadingMsg(); }
+  });
+
+  el('Run').addEventListener('click', async function () {
+    if (!el('DryRun').checked &&
+        !window.confirm('Dry run is off. This scan may download trailers. Continue?')) return;
+    this.disabled = true;
+    message('Starting scan...');
+    try { await api('POST', 'Run'); }
+    catch (err) { message('Could not start scan: ' + errorText(err)); }
+    await refresh();
+  });
+}());
+</script>
+</div>
+</body>
+</html>
