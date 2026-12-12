@@ -21,6 +21,15 @@ This project is being developed and tested first on one Jellyfin 10.11.11 server
 - [ ] Add per-library scan controls: individual movie-library toggles and TV-series-library toggles, plus a master switch for TV series.
 - [ ] Provide clear Linux ARM64 and x86-64 setup first, followed by Windows and macOS helpers.
 
+
+
+## Requested usability improvements
+
+- [ ] Automatically determine the companion downloader's installation directory from the plugin-managed package location.
+- [ ] Remove the package-directory and Python-executable text boxes from the normal settings page; show detected paths as read-only status. Keep an advanced override only if portability requires it.
+- [ ] Have the plugin install/update the companion package into its managed location and automatically point the runner at the matching virtual environment.
+- [ ] Detect the actual Jellyfin trailer output folder and use it as the default destination where the downloader can safely write.
+
 ## Dashboard improvements
 
 - [ ] Group the interface into Setup, Scan Settings, and Activity.
