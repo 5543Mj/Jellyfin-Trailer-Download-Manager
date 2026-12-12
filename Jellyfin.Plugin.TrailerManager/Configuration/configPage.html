@@ -196,6 +196,12 @@
       message('Enable at least one trailer resolution.');
       return;
     }
+    const enabledResolutions = [1440, 1080, 720, 480]
+      .filter(height => el('Resolution' + height).checked);
+    if (!enabledResolutions.length) {
+      message('Enable at least one trailer resolution.');
+      return;
+    }
     const settings = {
       maxDownloadAttemptsPerRun: Number(el('MaxAttempts').value),
       secondsBetweenDownloads: Number(el('Delay').value),
