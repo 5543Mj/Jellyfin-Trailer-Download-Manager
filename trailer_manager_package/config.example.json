@@ -17,6 +17,7 @@
   "seconds_between_downloads": 20,
   "no_english_retry_days": 30,
   "failed_retry_days": 7,
+  "enabled_resolutions": [1080, 720],
 
   "dry_run": true
 }
