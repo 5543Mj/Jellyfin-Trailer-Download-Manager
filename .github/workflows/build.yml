@@ -1,0 +1,52 @@
+name: Build Jellyfin plugin
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Restore
+        run: dotnet restore Jellyfin.Plugin.TrailerManager/Jellyfin.Plugin.TrailerManager.csproj
+      - name: Publish
+        run: dotnet publish Jellyfin.Plugin.TrailerManager/Jellyfin.Plugin.TrailerManager.csproj --configuration Release --no-restore --output publish
+      - name: Assemble artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp -a publish/. dist/
+          mkdir -p dist/trailer_manager_package
+          if [ -d trailer_manager_package ]; then
+            rsync -a --exclude 'config.json' --exclude '*.log' --exclude '*_state.json' --exclude 'Trailer Download Manual Queue.txt' --exclude '__pycache__/' --exclude '*.pyc' trailer_manager_package/ dist/trailer_manager_package/
+          fi
+          cat > dist/INSTALL.txt <<'EOF'
+          Jellyfin Trailer Download Manager
+          Built for Jellyfin 10.11.11 / .NET 9.
+          Install the plugin DLL and dependency metadata into a dedicated folder
+          under /var/lib/jellyfin/plugins/TrailerManager, then restart Jellyfin.
+          The optional trailer_manager_package folder is the companion Python
+          downloader. Copy it to a writable server folder and configure its path
+          in the plugin dashboard. Create a private config.json from the example.
+          Never commit API keys or live config.json to the public repository.
+          EOF
+          cd dist
+          zip -r ../TrailerManagerPlugin.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TrailerManagerPlugin
+          path: TrailerManagerPlugin.zip
+          if-no-files-found: error
+          retention-days: 30
