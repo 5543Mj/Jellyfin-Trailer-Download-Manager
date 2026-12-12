@@ -30,11 +30,11 @@ This project is being developed and tested first on one Jellyfin 10.11.11 server
 - [ ] Automatically determine the companion downloader's installation directory from the plugin-managed package location.
 - [ ] Remove the package-directory and Python-executable text boxes from the normal settings page; show detected paths as read-only status. Keep an advanced override only if portability requires it.
 - [ ] Have the plugin install/update the companion package into its managed location and automatically point the runner at the matching virtual environment.
-- [ ] Add a trailer destination setting with two clear modes: a configurable central folder, or alongside each matching movie/TV-series folder.
-- [ ] In the alongside mode, use Jellyfin's documented trailer file suffix (for example, `Movie Name (2020).trailer.mp4`) so Jellyfin identifies the video as a trailer extra rather than another movie version.
-- [ ] For TV series, place the single series trailer in that series' folder, not in an individual episode folder.
-- [ ] Make the plugin/downloader check the selected destination mode when deciding whether a trailer already exists, and avoid duplicate downloads.
-- [ ] Validate write access to each destination as the downloader runs under the `jellyfin` account; show a useful error when a media folder is not writable.
+- [x] Add a trailer destination setting with two clear modes: a configurable central folder, or alongside each matching movie/TV-series folder (implemented; target-server test pending).
+- [x] In the alongside mode, use Jellyfin's documented trailer file suffix (for example, `Movie Name (2020).trailer.mp4`) so Jellyfin identifies the video as a trailer extra rather than another movie version (implemented; target-server test pending).
+- [x] For TV series, place the single series trailer in that series' folder, not in an individual episode folder (implemented; target-server test pending).
+- [x] Make the plugin/downloader check the selected destination mode when deciding whether a trailer already exists, and avoid duplicate downloads (implemented; target-server test pending).
+- [x] Validate write access to each destination as the downloader runs under the `jellyfin` account; show a useful error when a media folder is not writable (implemented; target-server test pending).
 - [ ] Detect the actual Jellyfin trailer output folder and use it as the default destination where the downloader can safely write.
 
 ## Dashboard improvements
