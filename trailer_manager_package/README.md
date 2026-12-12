@@ -1,3 +1,94 @@
-# Companion downloader package
+# Companion Python downloader
 
-This folder is reserved for the optional distributable Python package. Add trailer_manager.py, config.example.json with blank credentials, and installation documentation here when preparing a public release. Never add a live config.json, API keys, logs, retry state, or manual queue.
+This is the companion package used by the Jellyfin Trailer Download Manager plugin. The downloader can also be run manually from a terminal without the Jellyfin plugin.
+
+## Requirements
+
+- Python **3.11 or newer**
+- yt-dlp installed in a Python virtual environment
+- FFmpeg and ffprobe for merging separate audio/video streams (stream copy; no re-encoding)
+- A supported JavaScript runtime for full YouTube support: Deno 2.3+ is recommended, or Node.js 22+
+
+The downloader itself uses only the Python standard library. The `requirements.txt` file installs `yt-dlp[default]`, which includes yt-dlp and the Python-side EJS challenge-solver package.
+
+yt-dlp's documentation explains its current dependencies:
+- https://github.com/yt-dlp/yt-dlp#dependencies
+- https://github.com/yt-dlp/yt-dlp/wiki/EJS
+
+## Linux quick setup (Debian, Ubuntu, Raspberry Pi OS)
+
+Run the installer as the same account that will run the downloader, or make sure that account has write access to this package directory and the configured trailer folder.
+
+If Python 3.11+, FFmpeg, or ffprobe are missing on Debian/Ubuntu, install the system packages first:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y python3 python3-venv ffmpeg
+```
+
+Then run:
+
+```bash
+bash install-linux.sh
+```
+
+The installer:
+
+1. Finds Python 3.11 or newer.
+2. Creates a private `.venv` folder beside the downloader.
+3. Installs or upgrades `yt-dlp[default]` into that environment.
+4. Creates `config.json` from `config.example.json` only when no config already exists.
+5. Updates only `yt_dlp_path` in the private config, and fills `ffmpeg_path` only if it was blank.
+6. Checks for FFmpeg, ffprobe, and a supported JavaScript runtime.
+
+The installer does **not** overwrite an existing `config.json` or remove logs, retry state, manual queue entries, or downloaded trailers. It does not install system packages automatically.
+
+### Running with Jellyfin
+
+For a typical Linux Jellyfin installation, the package directory and trailer destination must be writable by the `jellyfin` account. Example:
+
+```bash
+sudo mkdir -p /opt/jellyfin-trailer-manager
+sudo cp -a trailer_manager_package/. /opt/jellyfin-trailer-manager/
+sudo chown -R jellyfin:jellyfin /opt/jellyfin-trailer-manager
+sudo -u jellyfin bash /opt/jellyfin-trailer-manager/install-linux.sh
+```
+
+The installer will print the values to enter in the Jellyfin plugin dashboard:
+
+- Package directory: `/opt/jellyfin-trailer-manager`
+- Python executable: `/opt/jellyfin-trailer-manager/.venv/bin/python`
+
+The same `jellyfin` account must be able to write to the configured `trailer_folder`.
+
+## Configure config.json
+
+After the installer creates the file, edit `config.json` and provide:
+
+- `jellyfin_url`: Jellyfin server base URL, such as `http://127.0.0.1:8096` when the downloader runs on the Jellyfin host.
+- `jellyfin_user_id`: Jellyfin user ID used to enumerate that user's library views.
+- `jellyfin_api_key`: a Jellyfin API key.
+- `tmdb_api_key`: a TMDb API key.
+- `trailer_folder`: central folder where completed trailer files should be saved.
+
+The example starts conservatively with TV scanning disabled. An empty `movie_library_names` list means all movie libraries are included. To scan TV series, set `include_tv_series` to true and list the exact series library names in `tv_library_names`.
+
+Do not share or commit your live `config.json`. It contains API credentials. The repository ignores it.
+
+## Run manually
+
+From this directory:
+
+```bash
+.venv/bin/python trailer_manager.py
+```
+
+The first run should be a preview. Set `dry_run` to false only after confirming the selected libraries, output folder, and preview results.
+
+## Current platform support
+
+The included installer targets Linux systems, including Raspberry Pi OS ARM64 and Linux x86-64. Windows and macOS setup helpers are planned; users on those platforms can create a Python 3.11+ virtual environment and install dependencies with `python -m pip install -r requirements.txt`.
+
+## Runtime files
+
+The downloader stores its config, log, retry state, and manual queue beside `trailer_manager.py`. The downloaded trailers are stored in the separate `trailer_folder` configured by the user.
