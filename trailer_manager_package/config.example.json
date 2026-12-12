@@ -1,0 +1,21 @@
+{
+  "jellyfin_url": "http://127.0.0.1:8096",
+  "jellyfin_user_id": "PASTE_JELLYFIN_USER_ID",
+  "jellyfin_api_key": "PASTE_JELLYFIN_API_KEY",
+  "tmdb_api_key": "PASTE_TMDB_API_KEY",
+  "trailer_folder": "/path/to/your/Jellyfin/Trailers",
+
+  "yt_dlp_path": "yt-dlp",
+  "ffmpeg_path": "",
+
+  "movie_library_names": [],
+  "tv_library_names": [],
+  "include_tv_series": false,
+
+  "max_download_attempts_per_run": 3,
+  "seconds_between_downloads": 20,
+  "no_english_retry_days": 30,
+  "failed_retry_days": 7,
+
+  "dry_run": true
+}
