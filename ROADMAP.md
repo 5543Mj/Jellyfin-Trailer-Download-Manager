@@ -13,7 +13,7 @@ This project is being developed and tested first on one Jellyfin 10.11.11 server
 - [x] Deno 2.9.9 installed system-wide and confirmed accessible to the `jellyfin` account.
 - [x] Verify yt-dlp's YouTube extraction through the Jellyfin service environment with Deno available; a real 720p WebM download completed.
 - [x] Test one real download from the temporary package using a separate temporary trailer output folder (14 MB `9.webm` created successfully).
-- [x] Latest GitHub Actions build passed after the normal log-noise adjustment.
+- [x] Latest GitHub Actions build passed after the destination-mode settings and UI were added.
 - [ ] Add a clean first-run guide and dependency diagnostics.
 - [ ] Create GitHub Releases and a Jellyfin repository manifest.
 
