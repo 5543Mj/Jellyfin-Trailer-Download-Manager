@@ -713,7 +713,8 @@ def main() -> int:
                     else:
                         ffmpeg_path = None
 
-                    log.info("Selected %sp %s for %s.", height, str(ext).upper(), title)
+                    format_label = {"webm": "WebM", "mp4": "MP4"}.get(str(ext).casefold(), str(ext).upper())
+                    log.info("Selected %sp %s for %s.", height, format_label, title)
 
                     if dry_run:
                         log.info("DRY RUN: would download %s to %s.", title, output_folder / (destination_stem + "." + ext))
