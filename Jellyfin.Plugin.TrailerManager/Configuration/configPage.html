@@ -3,7 +3,7 @@
 <head><meta charset="utf-8"><title>Trailer Manager</title></head>
 <body>
 <div id="TrailerManagerPage" data-role="page" class="page type-interior pluginConfigurationPage"
-     data-require="emby-input,emby-button,emby-checkbox">
+     data-require="emby-input,emby-button,emby-checkbox,emby-select">
   <div data-role="content"><div class="content-primary">
     <h1>Trailer Manager</h1>
     <p>Run the companion Python downloader and manage its safe settings. This page is for Jellyfin administrators.</p>
@@ -35,6 +35,20 @@
       <div class="inputContainer">
         <label class="inputLabel" for="NoEnglishDays">No-English retry days</label>
         <input id="NoEnglishDays" is="emby-input" type="number" min="1" max="3650" required />
+      </div>
+      <h3>Trailer destination</h3>
+      <div class="inputContainer">
+        <label class="inputLabel" for="TrailerDestinationMode">Save trailers</label>
+        <select id="TrailerDestinationMode" is="emby-select">
+          <option value="central">In one central folder</option>
+          <option value="alongside">Alongside each movie or TV series</option>
+        </select>
+        <div class="fieldDescription">Alongside mode saves files with Jellyfin's .trailer suffix in the matching movie or series folder.</div>
+      </div>
+      <div class="inputContainer">
+        <label class="inputLabel" for="TrailerFolder">Central trailer folder</label>
+        <input id="TrailerFolder" is="emby-input" type="text" />
+        <div class="fieldDescription">Used only when the central-folder destination is selected. The jellyfin account must be able to write here.</div>
       </div>
       <div class="inputContainer">
         <label class="inputLabel" for="FailedDays">Failed-download retry days</label>
@@ -88,6 +102,8 @@
     el('NoEnglishDays').value = s.noEnglishRetryDays;
     el('FailedDays').value = s.failedRetryDays;
     el('DryRun').checked = !!s.dryRun;
+    el('TrailerDestinationMode').value = s.trailerDestinationMode || 'central';
+    el('TrailerFolder').value = s.trailerFolder || '';
     el('Mode').textContent = s.dryRun
       ? 'Preview mode: this scan will not download files.'
       : 'Download mode: this scan may download trailers.';
@@ -153,7 +169,9 @@
       secondsBetweenDownloads: Number(el('Delay').value),
       noEnglishRetryDays: Number(el('NoEnglishDays').value),
       failedRetryDays: Number(el('FailedDays').value),
-      dryRun: el('DryRun').checked
+      dryRun: el('DryRun').checked,
+      trailerDestinationMode: el('TrailerDestinationMode').value,
+      trailerFolder: el('TrailerFolder').value.trim()
     };
     Dashboard.showLoadingMsg();
     try {
