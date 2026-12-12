@@ -18,6 +18,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Validate Python downloader
+        run: |
+          python -m py_compile trailer_manager_package/trailer_manager.py
+          python -m unittest discover -s trailer_manager_package -p "test_*.py" -v
       - name: Restore
         run: dotnet restore Jellyfin.Plugin.TrailerManager/Jellyfin.Plugin.TrailerManager.csproj
       - name: Publish
