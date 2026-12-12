@@ -1,0 +1,4 @@
+# The downloader itself uses only the Python standard library.
+# yt-dlp[default] installs yt-dlp plus its recommended Python-side components,
+# including yt-dlp-ejs for YouTube challenge solving.
+yt-dlp[default]
