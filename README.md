@@ -15,6 +15,7 @@ A Jellyfin 10.11 plugin dashboard for running the companion Python trailer downl
 - Preview mode (dry run) or actual downloads.
 - Edit the downloader's batch limit, download delay, and retry intervals.
 - View current run status, recent output, and the manual queue.
+- Choose a central trailer folder or save trailers alongside each movie/TV series using Jellyfin's `.trailer` file suffix.
 - Configure the downloader package directory and Python executable.
 - Reads and edits only approved settings; API keys remain private in the downloader config.
 
