@@ -6,7 +6,7 @@
 - Downloads one-file formats when available; otherwise merges separate audio/video streams.
 - Resolution preference: 720p then 1080p.
 - FFmpeg is used only to mux/merge streams with stream copy; no re-encoding.
-- Saves one file per item into the configured central trailer folder.
+- Saves trailers either in a central folder or beside their matching media item.
 """
 
 from __future__ import annotations
@@ -72,6 +72,11 @@ def load_config() -> dict[str, Any]:
     config.setdefault("yt_dlp_path", "yt-dlp")
     config.setdefault("ffmpeg_path", "/usr/bin/ffmpeg")
     config.setdefault("dry_run", False)
+    config.setdefault("trailer_destination_mode", "central")
+    destination_mode = str(config.get("trailer_destination_mode", "central")).strip().casefold()
+    if destination_mode not in {"central", "alongside"}:
+        raise ManagerError("trailer_destination_mode must be 'central' or 'alongside'.")
+    config["trailer_destination_mode"] = destination_mode
     return config
 
 
@@ -225,6 +230,7 @@ def build_targets(config: dict[str, Any], base_url: str, user_id: str, headers: 
                 "library": library_name,
                 "title": title,
                 "jellyfin_name": str(item.get("Name") or title),
+                "path": str(item.get("Path") or ""),
                 "year": item_year(item),
                 "tmdb_id": provider_tmdb_id(item),
             })
@@ -244,17 +250,57 @@ def build_targets(config: dict[str, Any], base_url: str, user_id: str, headers: 
     return targets
 
 
-def existing_stems(folder: Path) -> set[str]:
+def existing_stems(folder: Path, trailer_only: bool = False) -> set[str]:
     found: set[str] = set()
     for path in folder.iterdir():
         if path.name.startswith("._") or path.name.startswith(".") or not path.is_file():
             continue
-        if path.suffix.casefold() in VIDEO_EXTENSIONS:
-            found.add(path.stem.casefold())
-            # Also index a yearless form so "Title (2011).webm" prevents
-            # a second copy being downloaded for "Title.mp4".
-            found.add(normalize_title(path.stem))
+        if path.suffix.casefold() not in VIDEO_EXTENSIONS:
+            continue
+
+        stem = path.stem
+        trailer_suffix = next(
+            (suffix for suffix in (".trailer", "-trailer", "_trailer") if stem.casefold().endswith(suffix)),
+            None,
+        )
+        if trailer_only and not trailer_suffix:
+            continue
+        if trailer_suffix:
+            stem = stem[:-len(trailer_suffix)]
+
+        found.add(stem.casefold())
+        # Also index a yearless form so "Title (2011).webm" prevents
+        # a second copy being downloaded for "Title.mp4".
+        found.add(normalize_title(stem))
     return found
+
+
+def destination_for_target(
+    target: dict[str, Any],
+    destination_mode: str,
+    central_folder: Path,
+) -> tuple[Path, str]:
+    """Return the destination folder and output stem for a specific Jellyfin item."""
+    if destination_mode == "central":
+        return central_folder, target["output_stem"]
+
+    raw_path = str(target.get("path") or "").strip()
+    if not raw_path:
+        raise ManagerError("Jellyfin did not provide a media path for this item.")
+
+    media_path = Path(raw_path).expanduser()
+    if target["type"] == "Movie":
+        destination = media_path.parent
+    elif media_path.is_dir():
+        # Jellyfin's Series Path is normally the series folder itself.
+        destination = media_path
+    else:
+        # Be tolerant of servers that return a file path for the Series item.
+        destination = media_path.parent
+
+    if not destination.is_dir():
+        raise ManagerError(f"Media destination folder does not exist or is inaccessible: {destination}")
+    return destination, target["output_stem"] + ".trailer"
 
 
 def output_already_exists(target: dict[str, Any], found: set[str]) -> bool:
@@ -522,7 +568,9 @@ def main() -> int:
     try:
         config = load_config()
         trailer_folder = Path(os.path.expanduser(config["trailer_folder"])).resolve()
-        trailer_folder.mkdir(parents=True, exist_ok=True)
+        destination_mode = str(config.get("trailer_destination_mode", "central")).strip().casefold()
+        if destination_mode == "central":
+            trailer_folder.mkdir(parents=True, exist_ok=True)
         executable = yt_dlp_executable(config)
         base_url = str(config["jellyfin_url"]).rstrip("/")
         jf_headers = jellyfin_headers(str(config["jellyfin_api_key"]).strip())
@@ -534,7 +582,7 @@ def main() -> int:
 
         state = read_state()
         state_items: dict[str, Any] = state.setdefault("items", {})
-        found_files = existing_stems(trailer_folder)
+        central_found_files = existing_stems(trailer_folder) if destination_mode == "central" else set()
         max_attempts = max(1, int(config.get("max_download_attempts_per_run", 3)))
         pause_seconds = max(0, int(config.get("seconds_between_downloads", 20)))
         no_english_days = max(1, int(config.get("no_english_retry_days", 30)))
@@ -547,12 +595,31 @@ def main() -> int:
 
         for target in targets:
             key = f"{target['type']}:{target['id']}"
+            title = target["title"]
+            try:
+                output_folder, destination_stem = destination_for_target(
+                    target, destination_mode, trailer_folder
+                )
+                found_files = central_found_files if destination_mode == "central" else existing_stems(
+                    output_folder, trailer_only=True
+                )
+            except Exception as exc:
+                reason = f"Could not prepare trailer destination: {exc}"
+                state_items[key] = {"status": "failed", "reason": reason, "checked_at": now_iso}
+                unresolved.append({
+                    "title": title,
+                    "type": target["type"],
+                    "library": target["library"],
+                    "tmdb_id": target.get("tmdb_id") or "not available",
+                    "reason": reason,
+                })
+                continue
+
             if output_already_exists(target, found_files):
                 summary["existing"] += 1
                 state_items.pop(key, None)
                 continue
 
-            title = target["title"]
             reason_prefix = {
                 "title": title,
                 "type": target["type"],
@@ -615,12 +682,20 @@ def main() -> int:
                         log.debug("Selected %sp %s single-file format for %s.", height, ext, title)
 
                     if dry_run:
-                        log.info("DRY RUN: would download %s as %s%s.", title, target["output_stem"], "." + ext)
+                        log.info("DRY RUN: would download %s to %s.", title, output_folder / (destination_stem + "." + ext))
                     else:
-                        destination = download_selected_format(executable, video_url, fmt, trailer_folder, target["output_stem"], ffmpeg_path)
+                        destination = download_selected_format(executable, video_url, fmt, output_folder, destination_stem, ffmpeg_path)
                         log.info("Saved: %s", destination)
                         summary["downloaded"] += 1
-                        found_files.add(destination.stem.casefold())
+                        saved_stem = destination.stem
+                        trailer_suffix = next(
+                            (suffix for suffix in (".trailer", "-trailer", "_trailer") if saved_stem.casefold().endswith(suffix)),
+                            None,
+                        )
+                        if trailer_suffix:
+                            saved_stem = saved_stem[:-len(trailer_suffix)]
+                        found_files.add(saved_stem.casefold())
+                        found_files.add(normalize_title(saved_stem))
                         state_items.pop(key, None)
             except Exception as exc:
                 reason = f"Download failed: {exc}"
