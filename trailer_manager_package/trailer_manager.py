@@ -84,12 +84,15 @@ def load_config() -> dict[str, Any]:
     if not isinstance(enabled_resolutions, list):
         raise ManagerError("enabled_resolutions must be a list of resolution heights.")
     try:
-        enabled_resolutions = sorted(
-            {int(height) for height in enabled_resolutions if int(height) in SUPPORTED_RESOLUTIONS},
-            reverse=True,
-        )
+        parsed_resolutions = {int(height) for height in enabled_resolutions}
     except (TypeError, ValueError):
         raise ManagerError("enabled_resolutions contains an invalid resolution.")
+    unsupported_resolutions = parsed_resolutions.difference(SUPPORTED_RESOLUTIONS)
+    if unsupported_resolutions:
+        raise ManagerError(
+            "Unsupported resolution(s): " + ", ".join(str(value) for value in sorted(unsupported_resolutions))
+        )
+    enabled_resolutions = sorted(parsed_resolutions, reverse=True)
     if not enabled_resolutions:
         raise ManagerError("Enable at least one trailer resolution (480p, 720p, 1080p, or 2K/1440p).")
     config["enabled_resolutions"] = enabled_resolutions
@@ -553,6 +556,8 @@ def save_state(state: dict[str, Any]) -> None:
 
 
 def cache_is_current(entry: dict[str, Any], retry_days: int) -> bool:
+    if retry_days <= 0:
+        return False
     try:
         checked = datetime.fromisoformat(entry["checked_at"])
         if checked.tzinfo is None:
