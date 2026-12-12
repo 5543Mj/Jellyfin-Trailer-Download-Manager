@@ -16,6 +16,8 @@ A Jellyfin 10.11 plugin dashboard for running the companion Python trailer downl
 - Edit the downloader's batch limit, download delay, and retry intervals.
 - View current run status, recent output, and the manual queue.
 - Choose a central trailer folder or save trailers alongside each movie/TV series using Jellyfin's `.trailer` file suffix.
+- Enable 480p, 720p, 1080p, and/or 2K (1440p), with automatic highest-to-lowest fallback.
+- Set retry intervals to zero to retry failures on the next manual scan.
 - Configure the downloader package directory and Python executable.
 - Reads and edits only approved settings; API keys remain private in the downloader config.
 
