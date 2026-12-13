@@ -85,10 +85,10 @@
         <input id="MaxAttempts" is="emby-input" type="number" min="1" max="100" required />
       </div>
       <div class="inputContainer">
-        <label class="inputLabel" for="Delay">Pause between trailer items (seconds)</label>
+        <label class="inputLabel" for="Delay">Pause between YouTube checks/downloads (seconds)</label>
         <input id="Delay" is="emby-input" type="number" min="0" max="3600" required />
       </div>
-      <p class="fieldDescription">The downloader processes one item at a time. This cooldown reduces bursts of TMDb and YouTube requests between trailer checks/downloads; it does not control parallel downloads. Set to 0 to disable the extra pause.</p>
+      <p class="fieldDescription">The downloader processes one item at a time. This extra pause occurs after an item reaches yt-dlp for format checking or downloading; it spaces out YouTube activity rather than controlling concurrency. Set to 0 to disable it.</p>
       <div class="inputContainer">
         <label class="inputLabel" for="NoEnglishDays">No-English retry days</label>
         <input id="NoEnglishDays" is="emby-input" type="number" min="0" max="3650" required />
@@ -365,9 +365,10 @@
       if (!libraries.length) {
         el('LibraryStatus').textContent = 'No Movies or TV Shows libraries were found for this Jellyfin user.';
       } else {
+        const visibleSelectedCount = libraries.filter(library => selectedIds.has(String(library.Id))).length;
         el('LibraryStatus').textContent =
           'Detected ' + movies.length + ' movie library/libraries and ' + tvShows.length +
-          ' TV library/libraries. ' + selectedIds.size + ' currently selected. Save downloader settings to apply changes.';
+          ' TV library/libraries. ' + visibleSelectedCount + ' currently selected. Save downloader settings to apply changes.';
       }
     } catch (err) {
       librariesLoaded = false;
