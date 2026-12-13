@@ -8,6 +8,14 @@
     "overview": "Download and manage movie and TV-series trailers from Jellyfin.",
     "versions": [
       {
+        "version": "0.5.3.0",
+        "changelog": "# Jellyfin Trailer Download Manager 0.5.3.0\n\n- Automatically detects the signed-in library user's Movies and TV Shows libraries in the dashboard.\n- Added per-library checkboxes; selected libraries are stored by Jellyfin library ID and used by the Python downloader.\n- First-time library selection preserves the previous name-based movie/TV inclusion rules; older manually configured files remain compatible until library IDs are saved.\n- Added a clear empty-selection diagnostic so an accidental all-unchecked selection cannot silently scan the whole library.\n- Clarified that the downloader processes one item at a time and renamed the delay setting as a cooldown between trailer items.\n- Reduced the default cooldown for new configurations from 30 seconds to 5 seconds; existing saved values are preserved.\n- Updated installer next steps to use the plugin settings page instead of asking users to edit config.json manually.\n- Built for Jellyfin 10.11.x (targetAbi 10.11.0.0).",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/5543Mj/Jellyfin-Trailer-Download-Manager/releases/download/v0.5.3.0/TrailerManagerPlugin.zip",
+        "checksum": "4de5515a6e9c56bf63e678d936b0fa4c",
+        "timestamp": "2026-12-13T22:21:14Z"
+      },
+      {
         "version": "0.5.2.0",
         "changelog": "# Jellyfin Trailer Download Manager 0.5.2.0\n\n- Fixed a JavaScript syntax error in the dashboard's saved-user help text that prevented the entire configuration page script from loading.\n- Added a Node.js syntax check for the embedded dashboard JavaScript to the build workflow, preventing malformed page scripts from reaching a release.\n- Built for Jellyfin 10.11.x (targetAbi 10.11.0.0).",
         "targetAbi": "10.11.0.0",
