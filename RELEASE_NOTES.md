@@ -1,10 +1,8 @@
-# Jellyfin Trailer Download Manager 0.5.3.0
+# Jellyfin Trailer Download Manager 0.5.4.0
 
-- Automatically detects the signed-in library user's Movies and TV Shows libraries in the dashboard.
-- Added per-library checkboxes; selected libraries are stored by Jellyfin library ID and used by the Python downloader.
-- First-time library selection preserves the previous name-based movie/TV inclusion rules; older manually configured files remain compatible until library IDs are saved.
-- Added a clear empty-selection diagnostic so an accidental all-unchecked selection cannot silently scan the whole library.
-- Clarified that the downloader processes one item at a time and renamed the delay setting as a cooldown between trailer items.
-- Reduced the default cooldown for new configurations from 30 seconds to 5 seconds; existing saved values are preserved.
-- Updated installer next steps to use the plugin settings page instead of asking users to edit config.json manually.
+- Hardened library selection by normalizing Jellyfin library IDs before matching.
+- The settings page now requires a successful library discovery and at least one selected library before saving, then verifies that the server actually persisted the selected IDs.
+- Downloader startup logs now identify the running script/config paths and downloader version, making stale managed-package copies easy to identify.
+- Replaced repetitive per-library "Reading ..." messages with one summary listing the libraries actually selected for that run, and report unmatched saved IDs.
+- Added tests for ID-based selection, excluding unselected libraries, and case-insensitive ID matching.
 - Built for Jellyfin 10.11.x (targetAbi 10.11.0.0).
