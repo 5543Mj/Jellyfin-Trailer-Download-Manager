@@ -22,6 +22,7 @@ This project is being developed and tested first on one Jellyfin 10.11.11 server
 - [x] Make dashboard setup sections load independently and report stalled API requests rather than leaving placeholders indefinitely.
 - [x] Resolve the active Jellyfin user from the current server connection API client.
 - [x] Detect the configured library user's available Movies and TV Shows libraries and allow each to be toggled for scanning.
+- [x] Verify library IDs are persisted when settings are saved and report the exact library selection used by each downloader run.
 - [ ] Complete a first-run guide and dependency diagnostics.
 - [x] Create GitHub Releases and a Jellyfin repository manifest.
 
