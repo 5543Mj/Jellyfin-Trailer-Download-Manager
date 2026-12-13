@@ -67,7 +67,7 @@ def load_config() -> dict[str, Any]:
     config.setdefault("tv_library_names", ["Cartoons", "Shows", "Series"])
     config.setdefault("include_tv_series", True)
     config.setdefault("max_download_attempts_per_run", 10)
-    config.setdefault("seconds_between_downloads", 30)
+    config.setdefault("seconds_between_downloads", 5)
     config.setdefault("no_english_retry_days", 30)
     config.setdefault("failed_retry_days", 7)
     config.setdefault("enabled_resolutions", list(DEFAULT_ENABLED_RESOLUTIONS))
@@ -96,6 +96,16 @@ def load_config() -> dict[str, Any]:
     if not enabled_resolutions:
         raise ManagerError("Enable at least one trailer resolution (480p, 720p, 1080p, or 2K/1440p).")
     config["enabled_resolutions"] = enabled_resolutions
+
+    if "enabled_library_ids" in config:
+        library_ids = config["enabled_library_ids"]
+        if not isinstance(library_ids, list):
+            raise ManagerError("enabled_library_ids must be a list of Jellyfin library IDs.")
+        config["enabled_library_ids"] = sorted({
+            str(value).strip() for value in library_ids
+            if value is not None and str(value).strip()
+        })
+
     return config
 
 
@@ -228,11 +238,22 @@ def item_year(item: dict[str, Any]) -> str | None:
 
 
 def build_targets(config: dict[str, Any], base_url: str, user_id: str, headers: dict[str, str]) -> list[dict[str, Any]]:
+    has_library_selection = "enabled_library_ids" in config
+    enabled_library_ids = {
+        str(value).strip() for value in config.get("enabled_library_ids", [])
+        if str(value).strip()
+    }
+    if has_library_selection and not enabled_library_ids:
+        raise ManagerError(
+            "No Jellyfin libraries are enabled for scanning. Check at least one library in the Trailer Manager settings."
+        )
+
     views = get_views(base_url, user_id, headers)
     movie_names = {str(x).casefold() for x in config.get("movie_library_names", []) if str(x).strip()}
     tv_names = {str(x).casefold() for x in config.get("tv_library_names", []) if str(x).strip()}
     targets: list[dict[str, Any]] = []
     seen_ids: set[tuple[str, str]] = set()
+    matched_selected_libraries = 0
 
     for library in views:
         collection_type = str(library.get("CollectionType") or "").casefold()
@@ -243,7 +264,17 @@ def build_targets(config: dict[str, Any], base_url: str, user_id: str, headers: 
 
         item_type: str | None = None
         media_kind: str | None = None
-        if collection_type == "movies" and (not movie_names or library_name.casefold() in movie_names):
+        if has_library_selection:
+            if library_id not in enabled_library_ids:
+                continue
+            if collection_type == "movies":
+                item_type, media_kind = "Movie", "Movie"
+            elif collection_type == "tvshows":
+                item_type, media_kind = "Series", "TV Series"
+            else:
+                continue
+            matched_selected_libraries += 1
+        elif collection_type == "movies" and (not movie_names or library_name.casefold() in movie_names):
             item_type, media_kind = "Movie", "Movie"
         elif config.get("include_tv_series", True) and collection_type == "tvshows" and library_name.casefold() in tv_names:
             # Include Series roots only. This deliberately excludes seasons and episodes.
@@ -268,6 +299,11 @@ def build_targets(config: dict[str, Any], base_url: str, user_id: str, headers: 
                 "year": item_year(item),
                 "tmdb_id": provider_tmdb_id(item),
             })
+
+    if has_library_selection and matched_selected_libraries == 0:
+        raise ManagerError(
+            "None of the selected Jellyfin libraries were found for this user. Refresh the library list and save the selection again."
+        )
 
     # Add a year only when two items would otherwise write to the same filename.
     counts: dict[str, int] = {}
@@ -631,7 +667,7 @@ def main() -> int:
         state_items: dict[str, Any] = state.setdefault("items", {})
         central_found_files = existing_stems(trailer_folder) if destination_mode == "central" else set()
         max_attempts = max(1, int(config.get("max_download_attempts_per_run", 3)))
-        pause_seconds = max(0, int(config.get("seconds_between_downloads", 20)))
+        pause_seconds = max(0, int(config.get("seconds_between_downloads", 5)))
         no_english_days = max(0, int(config.get("no_english_retry_days", 30)))
         failed_days = max(0, int(config.get("failed_retry_days", 7)))
         enabled_resolutions = config["enabled_resolutions"]
