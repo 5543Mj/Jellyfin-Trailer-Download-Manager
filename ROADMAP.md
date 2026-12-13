@@ -24,9 +24,11 @@ This project is being developed and tested first on one Jellyfin 10.11.11 server
 
 ## Planned setup improvements
 
-- [ ] Add secure Jellyfin API key and TMDb API key entry to the plugin dashboard. Secret fields must be write-only/masked, never returned in API responses, and never written to logs.
+- [x] Add secure Jellyfin API key and TMDb API key entry to the plugin dashboard. Secret fields are write-only, never returned in API responses, and TMDb URL credentials are redacted before logging.
 - [ ] Detect yt-dlp, FFmpeg, ffprobe, and JavaScript-runtime locations and verify the Jellyfin service account can access them.
 - [ ] Add a setup wizard that validates paths, permissions, credentials, and dependencies before enabling scans.
+- [x] Automatically detect the local Jellyfin API URL from the server's configured port and Base URL.
+- [x] Automatically suggest the Jellyfin user ID for the account currently signed in to the dashboard.
 - [x] Add a plugin-triggered Linux installer that copies the bundled package into Jellyfin's persistent data directory, creates its virtual environment, installs yt-dlp, and preserves existing runtime files (live-server validation still pending).
 - [ ] Add per-library scan controls: individual movie-library toggles and TV-series-library toggles, plus a master switch for TV series.
 - [ ] Provide clear Linux ARM64 and x86-64 setup first, followed by Windows and macOS helpers.

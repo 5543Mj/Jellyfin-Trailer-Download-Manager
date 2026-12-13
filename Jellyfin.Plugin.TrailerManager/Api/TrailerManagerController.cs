@@ -25,6 +25,18 @@ public sealed class TrailerManagerController : ControllerBase
         catch (Exception ex) { return BadRequest(new { message = ex.Message }); }
     }
 
+    [HttpGet("Connection")]
+    public IActionResult Connection() => Ok(_service.GetConnectionSettings());
+
+    [HttpPost("Connection")]
+    public IActionResult SaveConnection([FromBody] JsonObject settings)
+    {
+        try { return Ok(_service.SaveConnectionSettings(settings)); }
+        catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+        catch (InvalidOperationException ex) { return Conflict(new { message = ex.Message }); }
+        catch (Exception ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
     [HttpPost("Settings")]
     public IActionResult SaveSettings([FromBody] JsonObject settings)
     {

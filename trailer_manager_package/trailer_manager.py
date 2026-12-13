@@ -24,7 +24,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, quote
+from urllib.parse import urlencode, quote, parse_qsl, quote_plus, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -99,6 +99,17 @@ def load_config() -> dict[str, Any]:
     return config
 
 
+def redact_sensitive_url(url: str) -> str:
+    """Mask API credentials in URLs before they can appear in logs or errors."""
+    parts = urlsplit(url)
+    query_items = parse_qsl(parts.query, keep_blank_values=True)
+    redacted_items = [
+        (key, "[REDACTED]" if key.casefold() in {"api_key", "apikey", "access_token"} else value)
+        for key, value in query_items
+    ]
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(redacted_items), parts.fragment))
+
+
 def http_json(url: str, headers: dict[str, str], timeout: int = 35) -> Any:
     request = Request(url, headers=headers, method="GET")
     try:
@@ -111,9 +122,13 @@ def http_json(url: str, headers: dict[str, str], timeout: int = 35) -> Any:
             body = exc.read().decode("utf-8", errors="replace")[:500]
         except Exception:
             pass
-        raise ManagerError(f"HTTP {exc.code} from {url}: {body}") from exc
+        safe_url = redact_sensitive_url(url)
+        for key, value in parse_qsl(urlsplit(url).query, keep_blank_values=True):
+            if key.casefold() in {"api_key", "apikey", "access_token"} and value:
+                body = body.replace(value, "[REDACTED]").replace(quote_plus(value), "[REDACTED]")
+        raise ManagerError(f"HTTP {exc.code} from {safe_url}: {body}") from exc
     except (URLError, TimeoutError, json.JSONDecodeError) as exc:
-        raise ManagerError(f"Request failed for {url}: {exc}") from exc
+        raise ManagerError(f"Request failed for {redact_sensitive_url(url)}: {exc}") from exc
 
 
 def jellyfin_headers(api_key: str) -> dict[str, str]:

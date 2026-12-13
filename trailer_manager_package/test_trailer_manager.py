@@ -9,6 +9,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import json
+from io import BytesIO
+from urllib.error import HTTPError
 
 
 SCRIPT_PATH = Path(__file__).with_name("trailer_manager.py")
@@ -28,6 +30,27 @@ def direct_format(format_id: str, height: int, extension: str = "mp4") -> dict:
         "acodec": "opus",
         "tbr": 1200,
     }
+
+
+class SensitiveUrlRedactionTests(unittest.TestCase):
+    def test_api_key_is_removed_from_query_string(self) -> None:
+        url = "https://api.themoviedb.org/3/movie/123/videos?api_key=super-secret&language=en-US"
+        safe_url = trailer_manager.redact_sensitive_url(url)
+
+        self.assertNotIn("super-secret", safe_url)
+        self.assertIn("api_key=%5BREDACTED%5D", safe_url)
+        self.assertIn("language=en-US", safe_url)
+
+    def test_api_key_is_redacted_from_http_error_body(self) -> None:
+        secret = "super-secret"
+        url = "https://api.themoviedb.org/3/movie/123/videos?api_key=" + secret
+        error = HTTPError(url, 401, "Unauthorized", {}, BytesIO(f"Invalid key: {secret}".encode()))
+        with patch.object(trailer_manager, "urlopen", side_effect=error):
+            with self.assertRaises(trailer_manager.ManagerError) as caught:
+                trailer_manager.http_json(url, {})
+
+        self.assertNotIn(secret, str(caught.exception))
+        self.assertIn("[REDACTED]", str(caught.exception))
 
 
 class ConfigDefaultTests(unittest.TestCase):

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller;
 
 namespace Jellyfin.Plugin.TrailerManager.Services;
 
@@ -14,6 +15,7 @@ public sealed class TrailerManagerService
     private readonly object _gate = new();
     private readonly Queue<string> _output = new();
     private readonly string _managedPackageDirectory;
+    private readonly IServerApplicationHost _serverApplicationHost;
     private bool _running;
     private bool _installing;
     private int? _exitCode;
@@ -22,9 +24,10 @@ public sealed class TrailerManagerService
     private DateTimeOffset? _started;
     private DateTimeOffset? _finished;
 
-    public TrailerManagerService(IApplicationPaths applicationPaths)
+    public TrailerManagerService(IApplicationPaths applicationPaths, IServerApplicationHost serverApplicationHost)
     {
         _managedPackageDirectory = Path.Combine(applicationPaths.DataPath, "trailer-manager");
+        _serverApplicationHost = serverApplicationHost;
     }
 
     public object GetSettings()
@@ -41,6 +44,102 @@ public sealed class TrailerManagerService
             trailerFolder = ReadString(json, "trailer_folder", ""),
             enabledResolutions = ReadIntArray(json, "enabled_resolutions", new[] { 1080, 720 })
         };
+    }
+
+    /// <summary>
+    /// Returns connection settings without ever returning stored API key values.
+    /// </summary>
+    public object GetConnectionSettings()
+    {
+        var config = TryReadConfig();
+        var storedUrl = ReadString(config, "jellyfin_url", "").Trim();
+        var detectedUrl = DetectLocalJellyfinUrl();
+        return new
+        {
+            jellyfinUrl = string.IsNullOrWhiteSpace(storedUrl) ? detectedUrl : storedUrl,
+            detectedJellyfinUrl = detectedUrl,
+            jellyfinUserId = ReadString(config, "jellyfin_user_id", ""),
+            hasJellyfinApiKey = !string.IsNullOrWhiteSpace(ReadString(config, "jellyfin_api_key", "")),
+            hasTmdbApiKey = !string.IsNullOrWhiteSpace(ReadString(config, "tmdb_api_key", ""))
+        };
+    }
+
+    /// <summary>
+    /// Saves Jellyfin/TMDb credentials. Secret values are write-only in the dashboard.
+    /// Blank secret fields leave existing values untouched unless the matching clear flag is set.
+    /// </summary>
+    public object SaveConnectionSettings(JsonObject settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        var jellyfinUrl = GetString(settings, "jellyfinUrl", "").Trim();
+        if (string.IsNullOrWhiteSpace(jellyfinUrl))
+            jellyfinUrl = DetectLocalJellyfinUrl();
+
+        if (!Uri.TryCreate(jellyfinUrl, UriKind.Absolute, out var parsedUrl) ||
+            (parsedUrl.Scheme != Uri.UriSchemeHttp && parsedUrl.Scheme != Uri.UriSchemeHttps) ||
+            !string.IsNullOrEmpty(parsedUrl.UserInfo) ||
+            !string.IsNullOrEmpty(parsedUrl.Query) ||
+            !string.IsNullOrEmpty(parsedUrl.Fragment))
+        {
+            throw new ArgumentException("Enter a valid Jellyfin HTTP or HTTPS base URL without embedded credentials, query text, or a fragment.", "jellyfinUrl");
+        }
+
+        jellyfinUrl = parsedUrl.ToString().TrimEnd('/');
+        var userId = GetString(settings, "jellyfinUserId", "").Trim();
+        if (!Guid.TryParse(userId, out _))
+            throw new ArgumentException("Enter a valid Jellyfin user ID, or use the detected signed-in user.", "jellyfinUserId");
+
+        var jellyfinApiKey = GetString(settings, "jellyfinApiKey", "").Trim();
+        var tmdbApiKey = GetString(settings, "tmdbApiKey", "").Trim();
+        var clearJellyfinApiKey = GetBool(settings, "clearJellyfinApiKey", false);
+        var clearTmdbApiKey = GetBool(settings, "clearTmdbApiKey", false);
+
+        lock (_gate)
+        {
+            if (_running || _installing)
+                throw new InvalidOperationException("Cannot change connection settings while a scan or downloader installation is running.");
+
+            var activePackage = Path.GetFullPath(PackageDirectory());
+            var managedPackage = Path.GetFullPath(_managedPackageDirectory);
+            if (!string.Equals(activePackage, managedPackage, StringComparison.Ordinal))
+                throw new InvalidOperationException("Run Install / update downloader first. API keys are only saved in the private Jellyfin-managed package directory.");
+
+            var root = ReadConfig();
+            root["jellyfin_url"] = jellyfinUrl;
+            root["jellyfin_user_id"] = userId;
+
+            if (clearJellyfinApiKey)
+                root["jellyfin_api_key"] = "";
+            else if (!string.IsNullOrWhiteSpace(jellyfinApiKey))
+                root["jellyfin_api_key"] = jellyfinApiKey;
+
+            if (clearTmdbApiKey)
+                root["tmdb_api_key"] = "";
+            else if (!string.IsNullOrWhiteSpace(tmdbApiKey))
+                root["tmdb_api_key"] = tmdbApiKey;
+
+            WriteConfig(root);
+        }
+
+        return GetConnectionSettings();
+    }
+
+    private string DetectLocalJellyfinUrl()
+    {
+        try
+        {
+            // The downloader runs on this host. Use loopback + Jellyfin's actual HTTP port
+            // and let Jellyfin include its configured BaseUrl in the result.
+            return _serverApplicationHost.GetLocalApiUrl(
+                "127.0.0.1",
+                Uri.UriSchemeHttp,
+                _serverApplicationHost.HttpPort);
+        }
+        catch
+        {
+            return "";
+        }
     }
 
     public void SaveSettings(JsonObject settings)
@@ -227,6 +326,7 @@ public sealed class TrailerManagerService
             Directory.CreateDirectory(_managedPackageDirectory);
             CopyPackageDirectory(pluginPackage, _managedPackageDirectory);
             PreserveRuntimeFiles(previousPackage, _managedPackageDirectory);
+            SecureConfigFile(Path.Combine(_managedPackageDirectory, "config.json"));
 
             AddOutput("INSTALL | Prepared the Jellyfin-managed downloader directory: " + _managedPackageDirectory);
             AddOutput("INSTALL | Existing config, logs, retry state, and manual queue files were preserved when present.");
@@ -271,6 +371,7 @@ public sealed class TrailerManagerService
             if (process.ExitCode != 0)
                 throw new InvalidOperationException("The downloader installer exited with code " + process.ExitCode + ". Review the installation output above.");
 
+            SecureConfigFile(Path.Combine(_managedPackageDirectory, "config.json"));
             AddOutput("INSTALL | Python environment and yt-dlp installation completed.");
             AddOutput("INSTALL | Review any dependency warnings above, then complete config.json if this is a new installation.");
         }
@@ -416,10 +517,32 @@ public sealed class TrailerManagerService
         var temp = path + ".tmp";
         try
         {
-            File.WriteAllText(temp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
+            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                SecureConfigFile(temp);
+                using var writer = new StreamWriter(stream, new UTF8Encoding(false));
+                writer.Write(root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            }
+
             File.Move(temp, path, true);
+            SecureConfigFile(path);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
+    }
+
+    private static void SecureConfigFile(string path)
+    {
+        if (!File.Exists(path) || OperatingSystem.IsWindows())
+            return;
+
+        try
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+        catch (PlatformNotSupportedException)
+        {
+            // Windows and filesystems without Unix permission support use their host ACLs.
+        }
     }
 
     private string PackageDirectory() => ResolvePackageDirectory().Path;

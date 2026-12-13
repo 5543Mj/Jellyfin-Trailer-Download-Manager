@@ -33,6 +33,43 @@
     <button id="Install" is="emby-button" type="button" class="raised"><span>Install / update downloader</span></button>
     <p id="InstallStatus" role="status" aria-live="polite">The managed installer currently supports Linux.</p>
 
+    <h2>Jellyfin / TMDb connection</h2>
+    <p>Run Install / update downloader first so credentials can be stored in Jellyfin's private managed data directory. Jellyfin's local server address is detected automatically. The downloader still uses the Jellyfin API, but it can connect through the local server rather than an internet-facing URL. The user ID defaults to the account currently signed in to this dashboard.</p>
+    <form id="connectionForm">
+      <div class="inputContainer">
+        <label class="inputLabel" for="JellyfinUrl">Jellyfin server URL</label>
+        <input id="JellyfinUrl" is="emby-input" type="url" required />
+        <div id="JellyfinUrlHelp" class="fieldDescription">Detecting local Jellyfin address...</div>
+      </div>
+      <div class="inputContainer">
+        <label class="inputLabel" for="JellyfinUserId">Jellyfin library user ID</label>
+        <input id="JellyfinUserId" is="emby-input" type="text" required />
+        <div id="JellyfinUserIdHelp" class="fieldDescription">The signed-in dashboard user will be used when no user ID has been saved yet. You can enter another Jellyfin user's ID here.</div>
+      </div>
+      <div class="inputContainer">
+        <label class="inputLabel" for="JellyfinApiKey">Jellyfin API key</label>
+        <input id="JellyfinApiKey" is="emby-input" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved key" />
+        <div class="fieldDescription">Create an API key in Jellyfin Dashboard → API Keys.</div>
+        <div id="JellyfinApiKeyStatus" class="fieldDescription">No key saved.</div>
+        <label class="emby-checkbox-label">
+          <input id="ClearJellyfinApiKey" is="emby-checkbox" type="checkbox" />
+          <span>Remove the saved Jellyfin API key</span>
+        </label>
+      </div>
+      <div class="inputContainer">
+        <label class="inputLabel" for="TmdbApiKey">TMDb API key (v3)</label>
+        <input id="TmdbApiKey" is="emby-input" type="password" autocomplete="new-password" placeholder="Leave blank to keep the saved key" />
+        <div class="fieldDescription">Use the API Key (v3 auth), not the separate Read Access Token.</div>
+        <div id="TmdbApiKeyStatus" class="fieldDescription">No key saved.</div>
+        <label class="emby-checkbox-label">
+          <input id="ClearTmdbApiKey" is="emby-checkbox" type="checkbox" />
+          <span>Remove the saved TMDb API key</span>
+        </label>
+      </div>
+      <p class="fieldDescription">Saved API keys are never sent back to this page. Enter a new key to replace one, leave it blank to retain it, or check its removal box to clear it.</p>
+      <button is="emby-button" type="submit" class="raised button-submit"><span>Save connection settings</span></button>
+    </form>
+
     <h2>Downloader settings</h2>
     <form id="settingsForm">
       <div class="inputContainer">
@@ -127,6 +164,44 @@
     });
   }
 
+  function detectCurrentJellyfinUserId() {
+    try {
+      if (typeof ApiClient.getCurrentUserId === 'function') {
+        const id = ApiClient.getCurrentUserId();
+        if (id) return String(id);
+      }
+      if (typeof ApiClient.getCurrentUser === 'function') {
+        const user = ApiClient.getCurrentUser();
+        return user?.Id || user?.id || '';
+      }
+    } catch (err) { }
+    return '';
+  }
+
+  async function loadConnectionSettings() {
+    const c = await api('GET', 'Connection');
+    el('JellyfinUrl').value = c.jellyfinUrl || '';
+    el('JellyfinUrlHelp').textContent = c.detectedJellyfinUrl
+      ? 'Automatically detected local address: ' + c.detectedJellyfinUrl + '. You can change it if this server requires a different reachable address.'
+      : 'The local Jellyfin address could not be detected. Enter a URL reachable from the server itself.';
+
+    const savedUserId = c.jellyfinUserId || '';
+    const detectedUserId = savedUserId ? '' : detectCurrentJellyfinUserId();
+    el('JellyfinUserId').value = savedUserId || detectedUserId;
+    el('JellyfinUserIdHelp').textContent = savedUserId
+      ? 'Using the saved library account. Change this to use a different Jellyfin user's library permissions.'
+      : (detectedUserId
+        ? 'Automatically detected the currently signed-in Jellyfin dashboard user.'
+        : 'Could not detect the signed-in user. Enter the desired Jellyfin user ID.');
+
+    el('JellyfinApiKeyStatus').textContent = c.hasJellyfinApiKey
+      ? 'A Jellyfin API key is saved. The saved value is hidden.'
+      : 'No Jellyfin API key is saved yet.';
+    el('TmdbApiKeyStatus').textContent = c.hasTmdbApiKey
+      ? 'A TMDb API key is saved. The saved value is hidden.'
+      : 'No TMDb API key is saved yet.';
+  }
+
   async function loadSettings() {
     const s = await api('GET', 'Settings');
     el('MaxAttempts').value = s.maxDownloadAttemptsPerRun;
@@ -183,6 +258,7 @@
       const c = await ApiClient.getPluginConfiguration(pluginId);
       el('PackageDirectory').value = c.PackageDirectory || '';
       el('PythonExecutable').value = c.PythonExecutable || '';
+      await loadConnectionSettings();
       await loadSettings();
       await refresh();
     } catch (err) { message(errorText(err)); }
@@ -207,6 +283,32 @@
       await refresh();
     } catch (err) { message('Could not save path overrides: ' + errorText(err)); }
     finally { Dashboard.hideLoadingMsg(); }
+  });
+
+  el('connectionForm').addEventListener('submit', async function (event) {
+    event.preventDefault();
+    const detectedUserId = detectCurrentJellyfinUserId();
+    const connection = {
+      jellyfinUrl: el('JellyfinUrl').value.trim(),
+      jellyfinUserId: el('JellyfinUserId').value.trim() || detectedUserId,
+      jellyfinApiKey: el('JellyfinApiKey').value.trim(),
+      tmdbApiKey: el('TmdbApiKey').value.trim(),
+      clearJellyfinApiKey: el('ClearJellyfinApiKey').checked,
+      clearTmdbApiKey: el('ClearTmdbApiKey').checked
+    };
+    Dashboard.showLoadingMsg();
+    try {
+      await api('POST', 'Connection', connection);
+      el('JellyfinApiKey').value = '';
+      el('TmdbApiKey').value = '';
+      el('ClearJellyfinApiKey').checked = false;
+      el('ClearTmdbApiKey').checked = false;
+      await loadConnectionSettings();
+      await refresh();
+      message('Connection settings saved. API key values remain hidden.');
+    } catch (err) {
+      message('Could not save connection settings: ' + errorText(err));
+    } finally { Dashboard.hideLoadingMsg(); }
   });
 
   el('settingsForm').addEventListener('submit', async function (event) {

@@ -21,7 +21,8 @@ A Jellyfin 10.11 plugin dashboard for running the companion Python trailer downl
 - Set retry intervals to zero to retry failures on the next manual scan.
 - Automatically checks common package-directory and Python locations when no path override is saved.
 - Shows resolved installation paths in the dashboard; custom paths remain available under Advanced installation path overrides.
-- Reads and edits only approved settings; API keys remain private in the downloader config.
+- Configure Jellyfin and TMDb connections from the dashboard; API keys are write-only and never returned to the browser.
+- Automatically detects a local Jellyfin API URL and the dashboard's currently signed-in user when those values have not been saved.
 
 ## Install through the Jellyfin catalog
 
@@ -31,6 +32,8 @@ https://raw.githubusercontent.com/5543Mj/Jellyfin-Trailer-Download-Manager/main/
 
 Then refresh the plugin catalog and install **Trailer Manager**. Jellyfin uses the manifest to find compatible releases and download the plugin ZIP. Restart Jellyfin after installation or update if prompted.
 
+The plugin's **Jellyfin / TMDb connection** section saves the Jellyfin URL, library user ID, Jellyfin API key, and TMDb API key into the private downloader config. The local server URL is detected using Jellyfin's configured HTTP port and Base URL; the signed-in dashboard user's ID is suggested when no user ID has been saved. API key values are write-only: the dashboard only receives an indication of whether a key is saved. On Linux, the config file is restricted to the Jellyfin service account (owner read/write only). Save credentials only after the managed downloader has been installed.
+ 
 The release ZIP includes the companion Python downloader. On Linux, open the plugin settings and choose **Install / update downloader** to copy it into Jellyfin's persistent data directory, create its private Python environment, and install yt-dlp. The installer preserves an existing config.json, logs, retry state, and manual queue; it also migrates those files from the previously detected package when the managed copy does not already contain them. The live config.json is never included in the release.
 
 ## Publishing a new release
@@ -72,6 +75,9 @@ Custom installations can use the Advanced path overrides in the dashboard. The p
 
 - Plugin API endpoints require administrator elevation.
 - The process is launched directly, without constructing shell commands from dashboard input.
+- Saved API keys are never returned by plugin settings/status endpoints; connection settings only report whether a key exists.
+- On Linux, downloader config is written with owner-only file permissions in the Jellyfin-managed data directory.
+- TMDb API keys are redacted from request URLs and error bodies before they are written to activity logs.
 - Overlapping scans are refused.
 - Settings cannot be changed while a scan is running.
 - Actual downloads require turning off Dry run / preview only and saving.
