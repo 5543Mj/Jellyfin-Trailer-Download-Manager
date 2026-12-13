@@ -21,6 +21,7 @@ This project is being developed and tested first on one Jellyfin 10.11.11 server
 - [ ] Validate the plugin-managed Linux installer on the live Raspberry Pi server.
 - [x] Make dashboard setup sections load independently and report stalled API requests rather than leaving placeholders indefinitely.
 - [x] Resolve the active Jellyfin user from the current server connection API client.
+- [x] Detect the configured library user's available Movies and TV Shows libraries and allow each to be toggled for scanning.
 - [ ] Complete a first-run guide and dependency diagnostics.
 - [x] Create GitHub Releases and a Jellyfin repository manifest.
 
@@ -32,7 +33,7 @@ This project is being developed and tested first on one Jellyfin 10.11.11 server
 - [x] Automatically detect the local Jellyfin API URL from the server's configured port and Base URL.
 - [x] Automatically suggest the Jellyfin user ID for the account currently signed in to the dashboard.
 - [x] Add a plugin-triggered Linux installer that copies the bundled package into Jellyfin's persistent data directory, creates its virtual environment, installs yt-dlp, and preserves existing runtime files (live-server validation still pending).
-- [ ] Add per-library scan controls: individual movie-library toggles and TV-series-library toggles, plus a master switch for TV series.
+- [x] Add per-library scan controls: detect Jellyfin Movies and TV Shows libraries and save individual checkbox selections by library ID.
 - [ ] Provide clear Linux ARM64 and x86-64 setup first, followed by Windows and macOS helpers.
 
 ## Requested usability improvements
