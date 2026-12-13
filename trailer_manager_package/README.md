@@ -73,7 +73,9 @@ After the installer creates the file, edit `config.json` and provide:
 - `trailer_destination_mode`: choose `central` (default) or `alongside`. Alongside mode puts each movie's trailer in the movie's folder and each series trailer in the series folder, named like `Movie Name (2020).trailer.mp4`. It uses Jellyfin's trailer-extra filename suffix and requires the `jellyfin` account to have write access to each media folder.
 - `enabled_resolutions`: list of enabled video heights in pixels. Supported values are `480`, `720`, `1080`, and `1440` (2K). The downloader automatically tries the highest enabled resolution first, then falls back to lower enabled resolutions. The default `[1080, 720]` retains the normal HD options.
 
-The example starts conservatively with TV scanning disabled. An empty `movie_library_names` list means all movie libraries are included. To scan TV series, set `include_tv_series` to true and list the exact series library names in `tv_library_names`.
+The example starts conservatively with TV scanning disabled. An empty `movie_library_names` list means all movie libraries are included. To scan TV series manually, set `include_tv_series` to true and list the exact series library names in `tv_library_names`. When the downloader is configured through the Jellyfin plugin, the dashboard detects Movies and TV Shows libraries and saves the chosen libraries as `enabled_library_ids`; this ID-based selection takes precedence over the legacy name lists.
+
+The downloader processes one item at a time. `seconds_between_downloads` is a cooldown after each item that reaches the trailer format-check/download stage. It is not a parallel-download setting. The default for new configurations is 5 seconds; use `0` to disable the additional cooldown. Existing saved values are preserved during plugin updates.
 
 Do not share or commit your live `config.json`. It contains API credentials. The repository ignores it.
 
