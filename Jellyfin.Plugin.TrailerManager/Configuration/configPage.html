@@ -44,7 +44,8 @@
       <div class="inputContainer">
         <label class="inputLabel" for="JellyfinUserId">Jellyfin library user ID</label>
         <input id="JellyfinUserId" is="emby-input" type="text" required />
-        <div id="JellyfinUserIdHelp" class="fieldDescription">The signed-in dashboard user will be used when no user ID has been saved yet. You can enter another Jellyfin user's ID here.</div>
+        <button id="UseCurrentUser" is="emby-button" type="button" class="raised"><span>Use signed-in dashboard user</span></button>
+        <div id="JellyfinUserIdHelp" class="fieldDescription">The signed-in dashboard user is suggested on first setup. Use the button to switch to that account, or enter another Jellyfin user's ID.</div>
       </div>
       <div class="inputContainer">
         <label class="inputLabel" for="JellyfinApiKey">Jellyfin API key</label>
@@ -283,6 +284,16 @@
       await refresh();
     } catch (err) { message('Could not save path overrides: ' + errorText(err)); }
     finally { Dashboard.hideLoadingMsg(); }
+  });
+
+  el('UseCurrentUser').addEventListener('click', function () {
+    const userId = detectCurrentJellyfinUserId();
+    if (!userId) {
+      message('Could not detect the signed-in Jellyfin user. Enter the desired user ID manually.');
+      return;
+    }
+    el('JellyfinUserId').value = userId;
+    el('JellyfinUserIdHelp').textContent = 'Selected the currently signed-in Jellyfin dashboard user. Save connection settings to apply it.';
   });
 
   el('connectionForm').addEventListener('submit', async function (event) {
