@@ -14,7 +14,7 @@
   "include_tv_series": false,
 
   "max_download_attempts_per_run": 10,
-  "seconds_between_downloads": 30,
+  "seconds_between_downloads": 5,
   "no_english_retry_days": 30,
   "failed_retry_days": 7,
   "enabled_resolutions": [1080, 720],
