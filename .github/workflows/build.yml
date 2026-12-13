@@ -21,6 +21,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Validate dashboard JavaScript
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+
+          html = Path("Jellyfin.Plugin.TrailerManager/Configuration/configPage.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script\\b[^>]*>(.*?)</script>", html, flags=re.IGNORECASE | re.DOTALL)
+          if len(scripts) != 1:
+              raise SystemExit(f"Expected exactly one dashboard script, found {len(scripts)}")
+          Path("/tmp/trailer-manager-config.js").write_text(scripts[0], encoding="utf-8")
+          PY
+          node --check /tmp/trailer-manager-config.js
       - name: Validate Python downloader
         run: |
           python -m py_compile trailer_manager_package/trailer_manager.py
