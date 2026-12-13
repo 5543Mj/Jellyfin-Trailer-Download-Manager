@@ -73,14 +73,22 @@
 
     <h2>Downloader settings</h2>
     <form id="settingsForm">
+      <h3>Libraries to scan</h3>
+      <p class="fieldDescription">Libraries are detected from the selected Jellyfin library user. Check each Movies or TV Shows library that the downloader should scan. Unchecked libraries are ignored.</p>
+      <div class="inputContainer">
+        <button id="RefreshLibraries" is="emby-button" type="button" class="raised"><span>Refresh libraries</span></button>
+        <p id="LibraryStatus" class="fieldDescription" role="status" aria-live="polite">Detecting Jellyfin libraries...</p>
+        <div id="LibraryList"></div>
+      </div>
       <div class="inputContainer">
         <label class="inputLabel" for="MaxAttempts">Maximum download attempts per run</label>
         <input id="MaxAttempts" is="emby-input" type="number" min="1" max="100" required />
       </div>
       <div class="inputContainer">
-        <label class="inputLabel" for="Delay">Seconds between downloads</label>
+        <label class="inputLabel" for="Delay">Pause between trailer items (seconds)</label>
         <input id="Delay" is="emby-input" type="number" min="0" max="3600" required />
       </div>
+      <p class="fieldDescription">The downloader processes one item at a time. This cooldown reduces bursts of TMDb and YouTube requests between trailer checks/downloads; it does not control parallel downloads. Set to 0 to disable the extra pause.</p>
       <div class="inputContainer">
         <label class="inputLabel" for="NoEnglishDays">No-English retry days</label>
         <input id="NoEnglishDays" is="emby-input" type="number" min="0" max="3650" required />
@@ -149,6 +157,8 @@
   const page = document.querySelector('#TrailerManagerPage');
   const pluginId = 'a74d6279-7e2f-48d5-8ca8-4d7a8dd4c7a1';
   let timer = null;
+  let currentSettings = null;
+  let librariesLoaded = false;
 
   function el(id) { return document.querySelector('#' + id); }
   function message(text) { el('Message').textContent = text || ''; }
@@ -250,6 +260,7 @@
 
   async function loadSettings() {
     const s = await api('GET', 'Settings');
+    currentSettings = s;
     el('MaxAttempts').value = s.maxDownloadAttemptsPerRun;
     el('Delay').value = s.secondsBetweenDownloads;
     el('NoEnglishDays').value = s.noEnglishRetryDays;
@@ -265,6 +276,104 @@
     el('Mode').textContent = s.dryRun
       ? 'Preview mode: this scan will not download files.'
       : 'Download mode: this scan may download trailers.';
+  }
+
+
+  function getSelectedLibraryIds() {
+    return Array.from(el('LibraryList').querySelectorAll('input[data-library-id]:checked'))
+      .map(input => input.dataset.libraryId);
+  }
+
+  function renderLibraryGroup(title, libraries, selectedIds) {
+    if (!libraries.length) return;
+    const heading = document.createElement('h4');
+    heading.textContent = title;
+    el('LibraryList').appendChild(heading);
+
+    libraries.forEach(library => {
+      const label = document.createElement('label');
+      label.className = 'emby-checkbox-label';
+
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.setAttribute('is', 'emby-checkbox');
+      checkbox.dataset.libraryId = String(library.Id);
+      checkbox.checked = selectedIds.has(String(library.Id));
+
+      const name = document.createElement('span');
+      name.textContent = String(library.Name || 'Unnamed library');
+
+      label.appendChild(checkbox);
+      label.appendChild(name);
+      el('LibraryList').appendChild(label);
+    });
+  }
+
+  async function loadLibraries(preserveCurrentSelection = false) {
+    const userId = el('JellyfinUserId').value.trim() || detectCurrentJellyfinUserId();
+    if (!userId) {
+      librariesLoaded = false;
+      el('LibraryStatus').textContent = 'Enter or detect a Jellyfin library user ID before discovering libraries.';
+      el('LibraryList').replaceChildren();
+      return;
+    }
+
+    const previousSelection = preserveCurrentSelection && librariesLoaded
+      ? new Set(getSelectedLibraryIds())
+      : null;
+    el('LibraryStatus').textContent = 'Detecting Movies and TV Shows libraries...';
+    el('LibraryList').replaceChildren();
+    librariesLoaded = false;
+
+    try {
+      const request = ApiClient.ajax({
+        type: 'GET',
+        url: ApiClient.getUrl('Users/' + encodeURIComponent(userId) + '/Views'),
+        dataType: 'json'
+      });
+      const response = await withTimeout(request, 'Jellyfin library discovery');
+      const libraries = (response.Items || []).filter(library => {
+        const kind = String(library.CollectionType || '').toLowerCase();
+        return library.Id && (kind === 'movies' || kind === 'tvshows');
+      });
+
+      const movies = libraries.filter(library => String(library.CollectionType).toLowerCase() === 'movies');
+      const tvShows = libraries.filter(library => String(library.CollectionType).toLowerCase() === 'tvshows');
+      const savedIds = new Set((currentSettings?.enabledLibraryIds || []).map(String));
+      const movieNames = new Set((currentSettings?.movieLibraryNames || []).map(name => String(name).toLowerCase()));
+      const tvNames = new Set((currentSettings?.tvLibraryNames || []).map(name => String(name).toLowerCase()));
+
+      let selectedIds;
+      if (previousSelection) {
+        selectedIds = previousSelection;
+      } else if (currentSettings?.hasLibrarySelection) {
+        selectedIds = savedIds;
+      } else {
+        // Preserve the legacy name-based behavior the first time library IDs are saved.
+        selectedIds = new Set(libraries.filter(library => {
+          const kind = String(library.CollectionType).toLowerCase();
+          const name = String(library.Name || '').toLowerCase();
+          if (kind === 'movies') return movieNames.size === 0 || movieNames.has(name);
+          return !!currentSettings?.includeTvSeries && tvNames.has(name);
+        }).map(library => String(library.Id)));
+      }
+
+      renderLibraryGroup('Movies', movies, selectedIds);
+      renderLibraryGroup('TV Shows', tvShows, selectedIds);
+      librariesLoaded = true;
+
+      if (!libraries.length) {
+        el('LibraryStatus').textContent = 'No Movies or TV Shows libraries were found for this Jellyfin user.';
+      } else {
+        el('LibraryStatus').textContent =
+          'Detected ' + movies.length + ' movie library/libraries and ' + tvShows.length +
+          ' TV library/libraries. ' + selectedIds.size + ' currently selected. Save downloader settings to apply changes.';
+      }
+    } catch (err) {
+      librariesLoaded = false;
+      el('LibraryList').replaceChildren();
+      el('LibraryStatus').textContent = 'Could not detect Jellyfin libraries: ' + errorText(err);
+    }
   }
 
   async function refresh() {
@@ -334,6 +443,7 @@
       loadErrors.push('Downloader settings: ' + errorText(err));
     }
 
+    await loadLibraries(false);
     await refresh();
 
     if (loadErrors.length) {
@@ -363,7 +473,7 @@
     finally { Dashboard.hideLoadingMsg(); }
   });
 
-  el('UseCurrentUser').addEventListener('click', function () {
+  el('UseCurrentUser').addEventListener('click', async function () {
     const userId = detectCurrentJellyfinUserId();
     if (!userId) {
       message('Could not detect the signed-in Jellyfin user. Enter the desired user ID manually.');
@@ -371,6 +481,11 @@
     }
     el('JellyfinUserId').value = userId;
     el('JellyfinUserIdHelp').textContent = 'Selected the currently signed-in Jellyfin dashboard user. Save connection settings to apply it.';
+    await loadLibraries(false);
+  });
+
+  el('RefreshLibraries').addEventListener('click', async function () {
+    await loadLibraries(true);
   });
 
   el('connectionForm').addEventListener('submit', async function (event) {
@@ -392,6 +507,7 @@
       el('ClearJellyfinApiKey').checked = false;
       el('ClearTmdbApiKey').checked = false;
       await loadConnectionSettings();
+      await loadLibraries(false);
       await refresh();
       message('Connection settings saved. API key values remain hidden.');
     } catch (err) {
@@ -417,6 +533,9 @@
       trailerFolder: el('TrailerFolder').value.trim(),
       enabledResolutions
     };
+    if (librariesLoaded) {
+      settings.enabledLibraryIds = getSelectedLibraryIds();
+    }
     Dashboard.showLoadingMsg();
     try {
       await api('POST', 'Settings', settings);
