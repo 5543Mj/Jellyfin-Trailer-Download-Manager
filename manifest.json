@@ -8,6 +8,14 @@
     "overview": "Download and manage movie and TV-series trailers from Jellyfin.",
     "versions": [
       {
+        "version": "0.5.2.0",
+        "changelog": "# Jellyfin Trailer Download Manager 0.5.2.0\n\n- Fixed a JavaScript syntax error in the dashboard's saved-user help text that prevented the entire configuration page script from loading.\n- Added a Node.js syntax check for the embedded dashboard JavaScript to the build workflow, preventing malformed page scripts from reaching a release.\n- Built for Jellyfin 10.11.x (targetAbi 10.11.0.0).",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/5543Mj/Jellyfin-Trailer-Download-Manager/releases/download/v0.5.2.0/TrailerManagerPlugin.zip",
+        "checksum": "a1b2af61e6fa39fa276d7b86a6278887",
+        "timestamp": "2026-12-13T21:29:17Z"
+      },
+      {
         "version": "0.5.1.0",
         "changelog": "# Jellyfin Trailer Download Manager 0.5.1.0\n\n- Fixed plugin service registration to pass Jellyfin's supplied IServerApplicationHost instance explicitly.\n- Made connection and status API errors return diagnostic responses.\n- Dashboard setup sections now load independently; a failed connection/settings request no longer blocks downloader settings and installation status.\n- Added request timeouts and section-specific error messages to prevent indefinite initial placeholders.\n- Improved signed-in user detection by using Jellyfin's active server connection API client first, then safe fallbacks.\n- Added clearer feedback while the downloader installation request starts.\n- Built for Jellyfin 10.11.x (targetAbi 10.11.0.0).",
         "targetAbi": "10.11.0.0",
