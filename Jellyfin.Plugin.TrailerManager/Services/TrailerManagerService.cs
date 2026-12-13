@@ -396,7 +396,7 @@ public sealed class TrailerManagerService
 
             SecureConfigFile(Path.Combine(_managedPackageDirectory, "config.json"));
             AddOutput("INSTALL | Python environment and yt-dlp installation completed.");
-            AddOutput("INSTALL | Review any dependency warnings above, then complete config.json if this is a new installation.");
+            AddOutput("INSTALL | Open the Trailer Manager settings page to finish setup: confirm Jellyfin/TMDb connection details, select libraries, and choose a writable trailer destination.");
         }
         catch (Exception ex)
         {
@@ -703,7 +703,7 @@ public sealed class TrailerManagerService
             });
 
             if (incomplete)
-                diagnostics.Add("config.json needs setup. Enter the Jellyfin URL, user ID, Jellyfin API key, TMDb API key, and trailer destination.");
+                diagnostics.Add("Finish setup in the Trailer Manager page: enter Jellyfin/TMDb connection details and choose a writable trailer destination.");
 
             var ytDlp = ReadString(config, "yt_dlp_path", "yt-dlp").Trim();
             var ytDlpFound = Path.IsPathRooted(ytDlp)
