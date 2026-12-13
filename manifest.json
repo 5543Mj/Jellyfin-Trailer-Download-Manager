@@ -8,6 +8,14 @@
     "overview": "Download and manage movie and TV-series trailers from Jellyfin.",
     "versions": [
       {
+        "version": "0.4.0.0",
+        "changelog": "# Jellyfin Trailer Download Manager 0.4.0.0\n\n- Added a Linux dashboard action to install or update the companion downloader in Jellyfin's persistent data directory.\n- The managed installer creates a package-local Python virtual environment and installs yt-dlp and its Python dependencies.\n- Existing private config.json, logs, retry state, and manual queue files are preserved. When the managed directory does not already contain them, runtime files are migrated from the previously detected package.\n- Added automatic detection of the managed package and its Python environment.\n- Added setup diagnostics for missing or incomplete configuration and missing yt-dlp.\n- Changed defaults for new configurations to 10 maximum downloads per run and 30 seconds between downloads. Existing explicit user values are preserved.\n- The managed installer currently supports Linux; Windows and macOS installation support remain future work.\n- Built for Jellyfin 10.11.x (targetAbi 10.11.0.0).",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/5543Mj/Jellyfin-Trailer-Download-Manager/releases/download/v0.4.0.0/TrailerManagerPlugin.zip",
+        "checksum": "60fed5bf5dde26bf7b33a5ec2c0d9a1b",
+        "timestamp": "2026-12-13T03:20:36Z"
+      },
+      {
         "version": "0.3.0.0",
         "changelog": "## Jellyfin Trailer Download Manager 0.3.0.0\n\n- Added automatic discovery of common downloader package locations and Python executables when the path overrides are blank.\n- Displayed the resolved package and Python paths, including whether each was detected automatically or supplied as an override.\n- Moved manual installation path fields into an Advanced section while preserving custom-path support.\n- Kept existing downloader settings and the separate private config.json in place.\n- Built for Jellyfin 10.11.x (targetAbi 10.11.0.0).",
         "targetAbi": "10.11.0.0",
