@@ -18,23 +18,24 @@ This project is being developed and tested first on one Jellyfin 10.11.11 server
 - [x] GitHub Actions Python validation, unit tests, .NET plugin build, and release artifact assembly passed.
 - [x] Detect common package-directory and Python locations when path overrides are blank.
 - [x] Show resolved installation paths in the dashboard and move manual path overrides into an Advanced section.
-- [ ] Add a clean first-run guide and dependency diagnostics.
-- [ ] Create GitHub Releases and a Jellyfin repository manifest.
+- [ ] Validate the plugin-managed Linux installer on the live Raspberry Pi server.
+- [ ] Complete a first-run guide and dependency diagnostics.
+- [x] Create GitHub Releases and a Jellyfin repository manifest.
 
 ## Planned setup improvements
 
 - [ ] Add secure Jellyfin API key and TMDb API key entry to the plugin dashboard. Secret fields must be write-only/masked, never returned in API responses, and never written to logs.
 - [ ] Detect yt-dlp, FFmpeg, ffprobe, and JavaScript-runtime locations and verify the Jellyfin service account can access them.
 - [ ] Add a setup wizard that validates paths, permissions, credentials, and dependencies before enabling scans.
-- [ ] Have the plugin install/update the companion package into a stable plugin-managed data location and automatically point the runner at its matching virtual environment.
+- [x] Add a plugin-triggered Linux installer that copies the bundled package into Jellyfin's persistent data directory, creates its virtual environment, installs yt-dlp, and preserves existing runtime files (live-server validation still pending).
 - [ ] Add per-library scan controls: individual movie-library toggles and TV-series-library toggles, plus a master switch for TV series.
 - [ ] Provide clear Linux ARM64 and x86-64 setup first, followed by Windows and macOS helpers.
 
 ## Requested usability improvements
 
-- [ ] Automatically determine the companion downloader's installation directory from a stable plugin-managed package location. Current discovery checks known locations and keeps manual overrides.
+- [x] Automatically detect the plugin-managed package in Jellyfin's persistent data directory; keep manual overrides available for custom installations.
 - [x] Remove package-directory and Python-executable text boxes from the normal settings page; show detected paths as read-only status. Keep advanced overrides for portability.
-- [ ] Have the plugin install/update the companion package into its managed location and automatically point the runner at the matching virtual environment.
+- [x] Have the installer place the companion package and its virtual environment together in a stable Jellyfin-managed data location.
 - [x] Add a trailer destination setting with two clear modes: a configurable central folder, or alongside each matching movie/TV-series folder.
 - [x] In alongside mode, use Jellyfin's documented trailer file suffix (for example, Movie Name (2020).trailer.mp4) so Jellyfin identifies the video as a trailer extra rather than another movie version.
 - [x] For TV series, place the single series trailer in that series' folder, not in an individual episode folder.
@@ -52,7 +53,7 @@ This project is being developed and tested first on one Jellyfin 10.11.11 server
 
 ## Distribution
 
-- [ ] Publish versioned plugin releases.
-- [ ] Publish a Jellyfin-compatible repository manifest.
+- [x] Publish versioned plugin releases.
+- [x] Publish a Jellyfin-compatible repository manifest.
 - [ ] Document how to install the companion downloader and its system dependencies.
-- [ ] Keep every user's API keys and live config.json local to that user's server.
+- [x] Keep every user's API keys and live config.json local to that user's server.

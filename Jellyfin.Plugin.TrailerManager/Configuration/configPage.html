@@ -28,6 +28,11 @@
       </form>
     </details>
 
+    <h2>Downloader setup</h2>
+    <p>Install or update the companion downloader in Jellyfin's persistent data directory. Existing configuration, retry history, logs, and manual queue files are preserved.</p>
+    <button id="Install" is="emby-button" type="button" class="raised"><span>Install / update downloader</span></button>
+    <p id="InstallStatus" role="status" aria-live="polite">The managed installer currently supports Linux.</p>
+
     <h2>Downloader settings</h2>
     <form id="settingsForm">
       <div class="inputContainer">
@@ -144,14 +149,21 @@
   async function refresh() {
     try {
       const s = await api('GET', 'Status');
-      el('Readiness').textContent = s.isReady
-        ? 'Ready — downloader files and Python were found.'
-        : 'Setup needed: ' + (s.diagnostics || []).join(' ');
+      el('Readiness').textContent = s.isInstalling
+        ? 'Downloader installation is in progress.'
+        : (s.isReady
+          ? 'Ready — downloader files, configuration, Python, and yt-dlp were found.'
+          : 'Setup needed: ' + (s.diagnostics || []).join(' '));
       el('ResolvedPaths').textContent =
         'Package directory: ' + (s.packageDirectory || 'Not found') + ' [' + (s.packageDirectorySource || 'unknown') + ']\n' +
         'Python executable: ' + (s.pythonExecutable || 'Not found') + ' [' + (s.pythonExecutableSource || 'unknown') + ']';
-      el('Run').disabled = !!s.isRunning || !s.isReady;
-      el('Output').textContent = (s.recentOutput || []).join('\n') || 'No output recorded yet.';
+      el('Install').disabled = !!s.isInstalling || !!s.isRunning;
+      el('InstallStatus').textContent = s.isInstalling
+        ? 'Installing / updating the downloader...'
+        : (s.installError ? 'Last installation failed: ' + s.installError
+          : 'The installer preserves config.json and existing runtime files. Review the activity output for details.');
+      el('Run').disabled = !!s.isRunning || !!s.isInstalling || !s.isReady;
+      el('Output').textContent = (s.recentOutput || []).join('\n') || 'No output loaded yet.';
       el('Queue').textContent = s.manualQueue || 'No queue generated yet.';
       if (s.isRunning) message('Scan is running...');
       else if (s.error) message(s.error);
@@ -223,6 +235,19 @@
       await refresh();
     } catch (err) { message('Could not save settings: ' + errorText(err)); }
     finally { Dashboard.hideLoadingMsg(); }
+  });
+
+  el('Install').addEventListener('click', async function () {
+    if (!window.confirm('Install or update the companion downloader in Jellyfin’s data directory? Existing config.json and runtime files will be preserved.')) return;
+    this.disabled = true;
+    message('Starting downloader installation...');
+    try {
+      await api('POST', 'Install');
+      message('Downloader installation started. Progress will appear below.');
+    } catch (err) {
+      message('Could not start downloader installation: ' + errorText(err));
+    }
+    await refresh();
   });
 
   el('Run').addEventListener('click', async function () {

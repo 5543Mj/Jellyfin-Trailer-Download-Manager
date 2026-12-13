@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using MediaBrowser.Common.Configuration;
 
 namespace Jellyfin.Plugin.TrailerManager.Services;
 
@@ -12,19 +13,27 @@ public sealed class TrailerManagerService
 
     private readonly object _gate = new();
     private readonly Queue<string> _output = new();
+    private readonly string _managedPackageDirectory;
     private bool _running;
+    private bool _installing;
     private int? _exitCode;
     private string? _error;
+    private string? _installError;
     private DateTimeOffset? _started;
     private DateTimeOffset? _finished;
 
+    public TrailerManagerService(IApplicationPaths applicationPaths)
+    {
+        _managedPackageDirectory = Path.Combine(applicationPaths.DataPath, "trailer-manager");
+    }
+
     public object GetSettings()
     {
-        var json = ReadConfig();
+        var json = TryReadConfig();
         return new
         {
-            maxDownloadAttemptsPerRun = ReadInt(json, "max_download_attempts_per_run", 3),
-            secondsBetweenDownloads = ReadInt(json, "seconds_between_downloads", 20),
+            maxDownloadAttemptsPerRun = ReadInt(json, "max_download_attempts_per_run", 10),
+            secondsBetweenDownloads = ReadInt(json, "seconds_between_downloads", 30),
             noEnglishRetryDays = ReadInt(json, "no_english_retry_days", 30),
             failedRetryDays = ReadInt(json, "failed_retry_days", 7),
             dryRun = ReadBool(json, "dry_run", true),
@@ -37,8 +46,8 @@ public sealed class TrailerManagerService
     public void SaveSettings(JsonObject settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        var max = GetInt(settings, "maxDownloadAttemptsPerRun", 3);
-        var delay = GetInt(settings, "secondsBetweenDownloads", 20);
+        var max = GetInt(settings, "maxDownloadAttemptsPerRun", 10);
+        var delay = GetInt(settings, "secondsBetweenDownloads", 30);
         var noEnglish = GetInt(settings, "noEnglishRetryDays", 30);
         var failed = GetInt(settings, "failedRetryDays", 7);
         var dryRun = GetBool(settings, "dryRun", true);
@@ -61,7 +70,7 @@ public sealed class TrailerManagerService
 
         lock (_gate)
         {
-            if (_running) throw new InvalidOperationException("Cannot change settings while a scan is running.");
+            if (_running || _installing) throw new InvalidOperationException("Cannot change settings while a scan or downloader installation is running.");
             var root = ReadConfig();
             root["max_download_attempts_per_run"] = max;
             root["seconds_between_downloads"] = delay;
@@ -90,20 +99,25 @@ public sealed class TrailerManagerService
         if (!Directory.Exists(dir)) diagnostics.Add("Package directory not found: " + dir);
         if (!File.Exists(script)) diagnostics.Add("trailer_manager.py not found.");
         if (!File.Exists(config)) diagnostics.Add("config.json not found.");
+        else AddConfigDiagnostics(config, diagnostics);
         if (!File.Exists(python.Path)) diagnostics.Add("Python executable not found: " + python.Path);
 
         string[] output;
         bool running;
+        bool installing;
         int? exitCode;
         string? error;
+        string? installError;
         DateTimeOffset? started;
         DateTimeOffset? finished;
         lock (_gate)
         {
             output = _output.ToArray();
             running = _running;
+            installing = _installing;
             exitCode = _exitCode;
             error = _error;
+            installError = _installError;
             started = _started;
             finished = _finished;
         }
@@ -126,6 +140,8 @@ public sealed class TrailerManagerService
             pythonExecutable = python.Path,
             pythonExecutableSource = python.Source,
             isRunning = running,
+            isInstalling = installing,
+            installError,
             exitCode,
             error,
             startedAt = started,
@@ -139,7 +155,7 @@ public sealed class TrailerManagerService
     {
         lock (_gate)
         {
-            if (_running) throw new InvalidOperationException("A trailer scan is already running.");
+            if (_running || _installing) throw new InvalidOperationException("A trailer scan or downloader installation is already running.");
             var status = (dynamic)GetStatus();
             if (!(bool)status.isReady) throw new InvalidOperationException("Downloader setup is incomplete. Check the status diagnostics.");
 
@@ -165,6 +181,173 @@ public sealed class TrailerManagerService
             _finished = null;
             _output.Clear();
             _ = Task.Run(() => ExecuteAsync(start));
+        }
+    }
+
+    /// <summary>
+    /// Prepares or updates the companion downloader in Jellyfin's persistent data directory.
+    /// Existing credentials, retry state, logs, and manual queue files are preserved.
+    /// </summary>
+    public void StartInstall()
+    {
+        lock (_gate)
+        {
+            if (_running || _installing)
+                throw new InvalidOperationException("A scan or downloader installation is already running.");
+            if (!OperatingSystem.IsLinux())
+                throw new InvalidOperationException("The automatic installer currently supports Linux only.");
+            if (!string.IsNullOrWhiteSpace(Plugin.Instance?.Configuration.PackageDirectory) ||
+                !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("TRAILER_MANAGER_PACKAGE_DIR")))
+            {
+                throw new InvalidOperationException("Clear the advanced package-directory override and TRAILER_MANAGER_PACKAGE_DIR environment variable before using the managed installer.");
+            }
+
+            _installing = true;
+            _installError = null;
+            _output.Clear();
+        }
+
+        _ = Task.Run(InstallAsync);
+    }
+
+    private async Task InstallAsync()
+    {
+        try
+        {
+            var pluginPackage = Path.Combine(PluginDirectory(), "trailer_manager_package");
+            if (!Directory.Exists(pluginPackage) ||
+                !File.Exists(Path.Combine(pluginPackage, "trailer_manager.py")) ||
+                !File.Exists(Path.Combine(pluginPackage, "install-linux.sh")))
+            {
+                throw new DirectoryNotFoundException(
+                    "The bundled companion package was not found beside the plugin. Reinstall the plugin from its repository.");
+            }
+
+            var previousPackage = ResolvePackageDirectory().Path;
+            Directory.CreateDirectory(_managedPackageDirectory);
+            CopyPackageDirectory(pluginPackage, _managedPackageDirectory);
+            PreserveRuntimeFiles(previousPackage, _managedPackageDirectory);
+
+            AddOutput("INSTALL | Prepared the Jellyfin-managed downloader directory: " + _managedPackageDirectory);
+            AddOutput("INSTALL | Existing config, logs, retry state, and manual queue files were preserved when present.");
+            AddOutput("INSTALL | Creating the Python environment and installing yt-dlp dependencies...");
+
+            var installer = Path.Combine(_managedPackageDirectory, "install-linux.sh");
+            var start = new ProcessStartInfo
+            {
+                FileName = "/bin/bash",
+                WorkingDirectory = _managedPackageDirectory,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+            start.ArgumentList.Add(installer);
+            start.Environment["PYTHONUNBUFFERED"] = "1";
+            start.Environment["PIP_DISABLE_PIP_VERSION_CHECK"] = "1";
+
+            using var process = new Process { StartInfo = start };
+            if (!process.Start())
+                throw new InvalidOperationException("Could not start the Linux downloader installer.");
+
+            var stdout = CaptureAsync(process.StandardOutput, "INSTALL");
+            var stderr = CaptureAsync(process.StandardError, "INSTALL ERROR");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(30));
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                try { process.Kill(entireProcessTree: true); } catch { }
+                await process.WaitForExitAsync().ConfigureAwait(false);
+                await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
+                throw new TimeoutException("Downloader installation exceeded 30 minutes and was stopped. Check network access and the installation output.");
+            }
+
+            await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
+            if (process.ExitCode != 0)
+                throw new InvalidOperationException("The downloader installer exited with code " + process.ExitCode + ". Review the installation output above.");
+
+            AddOutput("INSTALL | Python environment and yt-dlp installation completed.");
+            AddOutput("INSTALL | Review any dependency warnings above, then complete config.json if this is a new installation.");
+        }
+        catch (Exception ex)
+        {
+            lock (_gate) _installError = ex.Message;
+            AddOutput("INSTALL ERROR | " + ex.Message);
+        }
+        finally
+        {
+            lock (_gate) _installing = false;
+        }
+    }
+
+    private static string PluginDirectory()
+    {
+        var assemblyPath = typeof(TrailerManagerService).Assembly.Location;
+        return string.IsNullOrWhiteSpace(assemblyPath)
+            ? AppContext.BaseDirectory
+            : Path.GetDirectoryName(assemblyPath) ?? AppContext.BaseDirectory;
+    }
+
+    private static void CopyPackageDirectory(string source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+
+        foreach (var file in Directory.EnumerateFiles(source))
+        {
+            var name = Path.GetFileName(file);
+            if (name.Equals("config.json", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("trailer_manager.log", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("trailer_manager_state.json", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("Trailer Download Manual Queue.txt", StringComparison.OrdinalIgnoreCase) ||
+                name.EndsWith(".log", StringComparison.OrdinalIgnoreCase) ||
+                name.EndsWith("_state.json", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            File.Copy(file, Path.Combine(destination, name), overwrite: true);
+        }
+
+        foreach (var directory in Directory.EnumerateDirectories(source))
+        {
+            var name = Path.GetFileName(directory);
+            if (name.Equals(".venv", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("__pycache__", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            CopyPackageDirectory(directory, Path.Combine(destination, name));
+        }
+    }
+
+    private static void PreserveRuntimeFiles(string source, string destination)
+    {
+        if (string.IsNullOrWhiteSpace(source) || !Directory.Exists(source) ||
+            string.Equals(Path.GetFullPath(source), Path.GetFullPath(destination), StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var preservedNames = new[]
+        {
+            "config.json",
+            "trailer_manager.log",
+            "trailer_manager_state.json",
+            "Trailer Download Manual Queue.txt"
+        };
+
+        foreach (var name in preservedNames)
+        {
+            var oldPath = Path.Combine(source, name);
+            var newPath = Path.Combine(destination, name);
+            if (File.Exists(oldPath) && !File.Exists(newPath))
+                File.Copy(oldPath, newPath);
         }
     }
 
@@ -211,14 +394,23 @@ public sealed class TrailerManagerService
         }
     }
 
-    private static JsonObject ReadConfig()
+    private JsonObject TryReadConfig()
+    {
+        try { return ReadConfig(); }
+        catch (FileNotFoundException) { return new JsonObject(); }
+    }
+
+    private JsonObject ReadConfig()
     {
         var path = Path.Combine(PackageDirectory(), "config.json");
+        if (!File.Exists(path))
+            throw new FileNotFoundException("Downloader config.json is missing. Use Install / update downloader to prepare the package first.", path);
+
         return JsonNode.Parse(File.ReadAllText(path)) as JsonObject
             ?? throw new InvalidDataException("Downloader config.json must contain a JSON object.");
     }
 
-    private static void WriteConfig(JsonObject root)
+    private void WriteConfig(JsonObject root)
     {
         var path = Path.Combine(PackageDirectory(), "config.json");
         var temp = path + ".tmp";
@@ -230,11 +422,11 @@ public sealed class TrailerManagerService
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 
-    private static string PackageDirectory() => ResolvePackageDirectory().Path;
+    private string PackageDirectory() => ResolvePackageDirectory().Path;
 
-    private static string PythonPath() => ResolvePythonExecutable(PackageDirectory()).Path;
+    private string PythonPath() => ResolvePythonExecutable(PackageDirectory()).Path;
 
-    private static ResolvedPath ResolvePackageDirectory()
+    private ResolvedPath ResolvePackageDirectory()
     {
         var configured = Plugin.Instance?.Configuration.PackageDirectory;
         if (!string.IsNullOrWhiteSpace(configured))
@@ -255,7 +447,8 @@ public sealed class TrailerManagerService
         }
 
         AddCandidate(Environment.GetEnvironmentVariable("TRAILER_MANAGER_PACKAGE_DIR"), "TRAILER_MANAGER_PACKAGE_DIR environment variable");
-        AddCandidate(Path.Combine(AppContext.BaseDirectory, "trailer_manager_package"), "package bundled with the plugin");
+        AddCandidate(_managedPackageDirectory, "Jellyfin-managed data directory");
+        AddCandidate(Path.Combine(PluginDirectory(), "trailer_manager_package"), "package bundled with the plugin");
         AddCandidate("/opt/trailer-manager/package", "common Linux package location");
         AddCandidate("/opt/trailer-manager", "common Linux package location");
         AddCandidate("/mnt/media/Trailers/trailer_manager_package", "documented server package location");
@@ -282,7 +475,7 @@ public sealed class TrailerManagerService
             "automatic detection — no package found");
     }
 
-    private static ResolvedPath ResolvePythonExecutable(string packageDirectory)
+    private ResolvedPath ResolvePythonExecutable(string packageDirectory)
     {
         var configured = Plugin.Instance?.Configuration.PythonExecutable;
         if (!string.IsNullOrWhiteSpace(configured))
@@ -334,6 +527,53 @@ public sealed class TrailerManagerService
         }
 
         return null;
+    }
+
+    private static void AddConfigDiagnostics(string path, List<string> diagnostics)
+    {
+        try
+        {
+            var config = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
+            if (config is null)
+            {
+                diagnostics.Add("config.json must contain a JSON object.");
+                return;
+            }
+
+            var requiredKeys = new[]
+            {
+                "jellyfin_url",
+                "jellyfin_user_id",
+                "jellyfin_api_key",
+                "tmdb_api_key",
+                "trailer_folder"
+            };
+            var incomplete = requiredKeys.Any(key =>
+            {
+                var value = ReadString(config, key, "").Trim();
+                return string.IsNullOrWhiteSpace(value) ||
+                    value.StartsWith("PASTE_", StringComparison.OrdinalIgnoreCase) ||
+                    value.StartsWith("/path/to/", StringComparison.OrdinalIgnoreCase);
+            });
+
+            if (incomplete)
+                diagnostics.Add("config.json needs setup. Enter the Jellyfin URL, user ID, Jellyfin API key, TMDb API key, and trailer destination.");
+
+            var ytDlp = ReadString(config, "yt_dlp_path", "yt-dlp").Trim();
+            var ytDlpFound = Path.IsPathRooted(ytDlp)
+                ? File.Exists(ytDlp)
+                : FindExecutableOnPath(new[] { ytDlp }) is not null;
+            if (!ytDlpFound)
+                diagnostics.Add("yt-dlp was not found. Run Install / update downloader or check yt_dlp_path in config.json.");
+        }
+        catch (JsonException)
+        {
+            diagnostics.Add("config.json contains invalid JSON.");
+        }
+        catch (IOException)
+        {
+            diagnostics.Add("config.json could not be read.");
+        }
     }
 
     private static int ReadInt(JsonObject root, string key, int fallback)

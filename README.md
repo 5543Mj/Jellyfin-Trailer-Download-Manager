@@ -31,7 +31,7 @@ https://raw.githubusercontent.com/5543Mj/Jellyfin-Trailer-Download-Manager/main/
 
 Then refresh the plugin catalog and install **Trailer Manager**. Jellyfin uses the manifest to find compatible releases and download the plugin ZIP. Restart Jellyfin after installation or update if prompted.
 
-The manifest only distributes the Jellyfin plugin package. The companion Python downloader and its private config.json remain in their separately configured location; plugin updates do not overwrite that live configuration.
+The release ZIP includes the companion Python downloader. On Linux, open the plugin settings and choose **Install / update downloader** to copy it into Jellyfin's persistent data directory, create its private Python environment, and install yt-dlp. The installer preserves an existing config.json, logs, retry state, and manual queue; it also migrates those files from the previously detected package when the managed copy does not already contain them. The live config.json is never included in the release.
 
 ## Publishing a new release
 
@@ -57,16 +57,14 @@ Never commit a live config.json, API keys, logs, retry state, or manual queue.
 When the dashboard path overrides are blank, the plugin checks:
 
 - The TRAILER_MANAGER_PACKAGE_DIR environment variable.
+- The managed package at Jellyfin's DataPath/trailer-manager.
 - The trailer_manager_package folder beside the installed plugin.
 - Common Linux locations including /opt/trailer-manager/package, /opt/trailer-manager, /mnt/media/Trailers/trailer_manager_package, and /var/lib/jellyfin/trailer-manager/package.
 - A Python virtual environment inside the package, the documented /opt/trailer-manager/venv environment, and Python executables on the service account's PATH.
 
 The first package containing both trailer_manager.py and config.json is preferred. A package containing only the script is shown as an incomplete setup so the dashboard can report the missing config. Detection is intentionally limited to known locations; it does not recursively search the entire filesystem.
 
-The initial server defaults are:
-
-- Package directory: /mnt/media/Trailers/trailer_manager_package
-- Python executable: /opt/trailer-manager/venv/bin/python
+After using the managed installer, the package is stored at Jellyfin's DataPath/trailer-manager and its Python environment is stored inside that package at .venv. The exact DataPath is determined by the Jellyfin installation. The initial downloader defaults are 10 downloads per run and 30 seconds between downloads.
 
 Custom installations can use the Advanced path overrides in the dashboard. The package directory must contain a private config.json. The Python environment must have yt-dlp installed. FFmpeg is used only when separate streams need stream-copy merging.
 
@@ -79,4 +77,4 @@ Custom installations can use the Advanced path overrides in the dashboard. The p
 - Actual downloads require turning off Dry run / preview only and saving.
 - Retry intervals may be set to zero to retry on the next manual scan.
 
-The current release has been exercised on Jellyfin 10.11.11 running on Raspberry Pi OS / Debian ARM64. Other operating systems still need dedicated setup and installation testing.
+The managed installer currently targets Linux systems, including Raspberry Pi OS / Debian ARM64 and Linux x86-64. It requires Python 3.11+ and network access to install yt-dlp. FFmpeg/ffprobe and Deno or Node.js are system dependencies; the installer reports when they are missing but does not install system packages or elevate privileges. Windows and macOS installation support still need dedicated work.

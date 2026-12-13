@@ -6,6 +6,9 @@ import importlib.util
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+import json
 
 
 SCRIPT_PATH = Path(__file__).with_name("trailer_manager.py")
@@ -25,6 +28,42 @@ def direct_format(format_id: str, height: int, extension: str = "mp4") -> dict:
         "acodec": "opus",
         "tbr": 1200,
     }
+
+
+class ConfigDefaultTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.base_config = {
+            "jellyfin_url": "http://127.0.0.1:8096",
+            "jellyfin_user_id": "test-user",
+            "jellyfin_api_key": "test-key",
+            "tmdb_api_key": "test-tmdb-key",
+            "trailer_folder": "/tmp/trailers",
+        }
+
+    def test_new_defaults_are_ten_downloads_and_thirty_seconds(self) -> None:
+        with TemporaryDirectory() as temp_dir:
+            config_path = Path(temp_dir) / "config.json"
+            config_path.write_text(json.dumps(self.base_config), encoding="utf-8")
+            with patch.object(trailer_manager, "CONFIG_PATH", config_path):
+                config = trailer_manager.load_config()
+
+        self.assertEqual(config["max_download_attempts_per_run"], 10)
+        self.assertEqual(config["seconds_between_downloads"], 30)
+
+    def test_existing_explicit_values_are_preserved(self) -> None:
+        configured = {
+            **self.base_config,
+            "max_download_attempts_per_run": 4,
+            "seconds_between_downloads": 12,
+        }
+        with TemporaryDirectory() as temp_dir:
+            config_path = Path(temp_dir) / "config.json"
+            config_path.write_text(json.dumps(configured), encoding="utf-8")
+            with patch.object(trailer_manager, "CONFIG_PATH", config_path):
+                config = trailer_manager.load_config()
+
+        self.assertEqual(config["max_download_attempts_per_run"], 4)
+        self.assertEqual(config["seconds_between_downloads"], 12)
 
 
 class ResolutionPriorityTests(unittest.TestCase):

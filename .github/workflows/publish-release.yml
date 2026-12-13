@@ -74,8 +74,10 @@ jobs:
           Add the repository manifest in Dashboard -> Plugins -> Repositories:
           https://raw.githubusercontent.com/5543Mj/Jellyfin-Trailer-Download-Manager/main/manifest.json
           The ZIP contains the Jellyfin plugin and a distributable copy of the
-          companion Python package. The live downloader package and its private
-          config.json remain separately configured and are not overwritten.
+          companion Python package. On Linux, use the dashboard's Install / update
+          downloader action to prepare it under Jellyfin's persistent DataPath.
+          Existing config.json and runtime state are preserved and are never
+          included in the public release ZIP.
           Never commit API keys or live config.json to the public repository.
           EOF
 

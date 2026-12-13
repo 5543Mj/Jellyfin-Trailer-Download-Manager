@@ -34,6 +34,14 @@ public sealed class TrailerManagerController : ControllerBase
         catch (Exception ex) { return BadRequest(new { message = ex.Message }); }
     }
 
+    [HttpPost("Install")]
+    public IActionResult Install()
+    {
+        try { _service.StartInstall(); return Accepted(_service.GetStatus()); }
+        catch (InvalidOperationException ex) { return Conflict(new { message = ex.Message }); }
+        catch (Exception ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
     [HttpPost("Run")]
     public IActionResult Run()
     {
