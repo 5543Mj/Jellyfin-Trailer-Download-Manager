@@ -149,7 +149,7 @@ class LibrarySelectionTests(unittest.TestCase):
 
     def test_selected_library_ids_are_case_insensitive(self) -> None:
         config = {"enabled_library_ids": ["11111111-1111-4111-8111-111111111111".upper()]}
-        with patch.object(trailer_manager, "get_views", return_value=self.views), \\
+        with patch.object(trailer_manager, "get_views", return_value=self.views), \
              patch.object(trailer_manager, "get_library_items", side_effect=self.fake_items):
             targets = trailer_manager.build_targets(config, "http://localhost:8096", "user", {})
         self.assertEqual([item["library"] for item in targets], ["Films"])
