@@ -6,6 +6,7 @@ A Jellyfin 10.11 plugin dashboard for running the companion Python trailer downl
 
 - Jellyfin Server: **10.11.11**
 - Plugin target framework: **.NET 9**
+- Plugin repository ABI: **10.11.0.0**
 - Intended first host: Raspberry Pi OS / Debian ARM64
 - Plugin runs the downloader as the Jellyfin server account.
 
@@ -19,20 +20,37 @@ A Jellyfin 10.11 plugin dashboard for running the companion Python trailer downl
 - Enable 480p, 720p, 1080p, and/or 2K (1440p), with automatic highest-to-lowest fallback.
 - Set retry intervals to zero to retry failures on the next manual scan.
 - Automatically checks common package-directory and Python locations when no path override is saved.
-- Shows the resolved installation paths in the dashboard; custom paths remain available under Advanced installation path overrides.
+- Shows resolved installation paths in the dashboard; custom paths remain available under Advanced installation path overrides.
 - Reads and edits only approved settings; API keys remain private in the downloader config.
+
+## Install through the Jellyfin catalog
+
+Add this third-party repository in **Dashboard → Plugins → Repositories**:
+
+https://raw.githubusercontent.com/5543Mj/Jellyfin-Trailer-Download-Manager/main/manifest.json
+
+Then refresh the plugin catalog and install **Trailer Manager**. Jellyfin uses the manifest to find compatible releases and download the plugin ZIP. Restart Jellyfin after installation or update if prompted.
+
+The manifest only distributes the Jellyfin plugin package. The companion Python downloader and its private config.json remain in their separately configured location; plugin updates do not overwrite that live configuration.
+
+## Publishing a new release
+
+1. Update the Version property in Jellyfin.Plugin.TrailerManager.csproj.
+2. Update RELEASE_NOTES.md with the changes for that version.
+3. Push the changes to the main branch and confirm the normal build passes.
+4. In GitHub, open **Actions → Publish Jellyfin plugin release → Run workflow**, selecting main.
+
+The publish workflow builds the plugin, creates a versioned GitHub Release with TrailerManagerPlugin.zip, calculates the checksum, and updates manifest.json. The Jellyfin catalog then sees the new version without manually copying plugin files to the server.
 
 ## Repository layout
 
 - Jellyfin.Plugin.TrailerManager/ — plugin source.
 - trailer_manager_package/ — companion Python package included with the distributable.
-- .github/workflows/build.yml — GitHub Actions build.
+- manifest.json — Jellyfin plugin repository feed.
+- .github/workflows/build.yml — validation and build artifact.
+- .github/workflows/publish-release.yml — versioned release and manifest publisher.
 
 Never commit a live config.json, API keys, logs, retry state, or manual queue.
-
-## Build
-
-Pushes and pull requests to main run the build. You can also start it from Actions → Build Jellyfin plugin → Run workflow. Download the TrailerManagerPlugin artifact from a successful run.
 
 ## Installation paths
 

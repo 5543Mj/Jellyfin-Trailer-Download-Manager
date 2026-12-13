@@ -1,0 +1,174 @@
+name: Publish Jellyfin plugin release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-jellyfin-plugin-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Validate companion downloader
+        run: |
+          python -m py_compile trailer_manager_package/trailer_manager.py
+          python -m unittest discover -s trailer_manager_package -p "test_*.py" -v
+
+      - name: Restore plugin
+        run: dotnet restore Jellyfin.Plugin.TrailerManager/Jellyfin.Plugin.TrailerManager.csproj
+
+      - name: Publish plugin
+        run: dotnet publish Jellyfin.Plugin.TrailerManager/Jellyfin.Plugin.TrailerManager.csproj --configuration Release --no-restore --output publish
+
+      - name: Assemble release ZIP and metadata
+        id: metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(python - <<'PY'
+          import xml.etree.ElementTree as ET
+          project = ET.parse("Jellyfin.Plugin.TrailerManager/Jellyfin.Plugin.TrailerManager.csproj")
+          print(project.findtext("./PropertyGroup/Version", "").strip())
+          PY
+          )"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid or missing four-part plugin version: $VERSION" >&2
+            exit 1
+          fi
+
+          mkdir -p dist/trailer_manager_package
+          cp -a publish/. dist/
+          rsync -a \
+            --exclude 'config.json' \
+            --exclude '*.log' \
+            --exclude '*_state.json' \
+            --exclude 'Trailer Download Manual Queue.txt' \
+            --exclude '__pycache__/' \
+            --exclude '*.pyc' \
+            trailer_manager_package/ dist/trailer_manager_package/
+
+          cat > dist/INSTALL.txt <<'EOF'
+          Jellyfin Trailer Download Manager
+          Built for Jellyfin 10.11.x / .NET 9.
+          Add the repository manifest in Dashboard -> Plugins -> Repositories:
+          https://raw.githubusercontent.com/5543Mj/Jellyfin-Trailer-Download-Manager/main/manifest.json
+          The ZIP contains the Jellyfin plugin and a distributable copy of the
+          companion Python package. The live downloader package and its private
+          config.json remain separately configured and are not overwritten.
+          Never commit API keys or live config.json to the public repository.
+          EOF
+
+          (cd dist && zip -qr ../TrailerManagerPlugin.zip .)
+          CHECKSUM="$(md5sum TrailerManagerPlugin.zip | awk '{print $1}')"
+          TIMESTAMP="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "checksum=$CHECKSUM" >> "$GITHUB_OUTPUT"
+          echo "timestamp=$TIMESTAMP" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ steps.metadata.outputs.version }}
+          target_commitish: main
+          name: Jellyfin Trailer Download Manager v${{ steps.metadata.outputs.version }}
+          body_path: RELEASE_NOTES.md
+          files: TrailerManagerPlugin.zip
+          fail_on_unmatched_files: true
+          overwrite_files: true
+          make_latest: true
+
+      - name: Update Jellyfin repository manifest
+        env:
+          PLUGIN_VERSION: ${{ steps.metadata.outputs.version }}
+          PLUGIN_CHECKSUM: ${{ steps.metadata.outputs.checksum }}
+          RELEASE_TIMESTAMP: ${{ steps.metadata.outputs.timestamp }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          manifest_path = Path("manifest.json")
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          if not isinstance(manifest, list):
+              raise SystemExit("manifest.json must contain a top-level JSON array.")
+
+          plugin_guid = "a74d6279-7e2f-48d5-8ca8-4d7a8dd4c7a1"
+          version = os.environ["PLUGIN_VERSION"]
+          checksum = os.environ["PLUGIN_CHECKSUM"]
+          timestamp = os.environ["RELEASE_TIMESTAMP"]
+          release_notes = Path("RELEASE_NOTES.md").read_text(encoding="utf-8").strip()
+
+          plugin = next((item for item in manifest if item.get("guid") == plugin_guid), None)
+          if plugin is None:
+              plugin = {
+                  "category": "General",
+                  "guid": plugin_guid,
+                  "name": "Trailer Manager",
+                  "description": "Jellyfin dashboard plugin for running and configuring a companion trailer downloader for movies and TV series.",
+                  "owner": "5543Mj",
+                  "overview": "Download and manage movie and TV-series trailers from Jellyfin.",
+                  "versions": []
+              }
+              manifest.append(plugin)
+
+          versions = plugin.setdefault("versions", [])
+          versions = [item for item in versions if item.get("version") != version]
+          versions.append({
+              "version": version,
+              "changelog": release_notes,
+              "targetAbi": "10.11.0.0",
+              "sourceUrl": (
+                  "https://github.com/5543Mj/Jellyfin-Trailer-Download-Manager/"
+                  f"releases/download/v{version}/TrailerManagerPlugin.zip"
+              ),
+              "checksum": checksum,
+              "timestamp": timestamp
+          })
+
+          def version_key(item):
+              try:
+                  return tuple(int(part) for part in item.get("version", "0").split("."))
+              except ValueError:
+                  return (0,)
+
+          plugin["versions"] = sorted(versions, key=version_key, reverse=True)
+          manifest.sort(key=lambda item: item.get("name", "").casefold())
+          manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          PY
+
+      - name: Commit updated manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "The Jellyfin manifest is already up to date."
+          else
+            git commit -m "Update Jellyfin plugin manifest for v${{ steps.metadata.outputs.version }}"
+            git push origin HEAD:main
+          fi
