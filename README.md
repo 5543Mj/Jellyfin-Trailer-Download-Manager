@@ -25,6 +25,7 @@ A Jellyfin 10.11 plugin dashboard for running the companion Python trailer downl
 - Automatically detects a local Jellyfin API URL and the dashboard's currently signed-in user when those values have not been saved.
 - Dashboard startup loads connection settings, downloader settings, and installation status independently, so one failing API request cannot leave the entire page stuck on its initial placeholders.
 - Startup requests have timeouts and display section-specific errors.
+- The build workflow syntax-checks the embedded dashboard JavaScript before publishing.
 
 
 ## Install through the Jellyfin catalog
