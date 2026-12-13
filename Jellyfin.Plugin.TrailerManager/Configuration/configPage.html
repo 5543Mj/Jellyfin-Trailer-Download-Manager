@@ -235,7 +235,7 @@
     const detectedUserId = savedUserId ? '' : detectCurrentJellyfinUserId();
     el('JellyfinUserId').value = savedUserId || detectedUserId;
     el('JellyfinUserIdHelp').textContent = savedUserId
-      ? 'Using the saved library account. Change this to use a different Jellyfin user's library permissions.'
+      ? 'Using the saved library account. Change this to use a different Jellyfin\'s library permissions.'
       : (detectedUserId
         ? 'Automatically detected the currently signed-in Jellyfin dashboard user.'
         : 'Could not detect the signed-in user. Enter the desired Jellyfin user ID.');
