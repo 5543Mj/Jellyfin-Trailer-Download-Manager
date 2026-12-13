@@ -54,7 +54,7 @@ if [[ ! -f "$CONFIG_FILE" ]]; then
     cp "$EXAMPLE_FILE" "$CONFIG_FILE"
     echo
     echo "Created config.json from config.example.json."
-    echo "You still need to enter your Jellyfin and TMDb details."
+    echo "Complete your Jellyfin and TMDb details in the Trailer Manager plugin settings page."
 else
     echo
     echo "Existing config.json found; it will be preserved."
