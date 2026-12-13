@@ -8,6 +8,14 @@
     "overview": "Download and manage movie and TV-series trailers from Jellyfin.",
     "versions": [
       {
+        "version": "0.5.0.0",
+        "changelog": "# Jellyfin Trailer Download Manager 0.5.0.0\n\n- Added dashboard fields for Jellyfin server URL, Jellyfin library user ID, Jellyfin API key, and TMDb API key.\n- Auto-detects a local Jellyfin API URL using the server's configured HTTP port and Base URL.\n- Auto-suggests the current signed-in Jellyfin dashboard user's ID when no library user ID is already saved.\n- API key fields are write-only: API responses report whether each key is saved but never return the saved value.\n- Restricts the downloader config file to owner read/write permissions on supported Unix filesystems; credential entry requires the Jellyfin-managed downloader package.\n- Redacts TMDb API keys from request URLs and response bodies before logging errors.\n- Built for Jellyfin 10.11.x (targetAbi 10.11.0.0).",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/5543Mj/Jellyfin-Trailer-Download-Manager/releases/download/v0.5.0.0/TrailerManagerPlugin.zip",
+        "checksum": "69da2e5e53a40a7e402c1709ff9b409a",
+        "timestamp": "2026-12-13T19:58:15Z"
+      },
+      {
         "version": "0.4.0.0",
         "changelog": "# Jellyfin Trailer Download Manager 0.4.0.0\n\n- Added a Linux dashboard action to install or update the companion downloader in Jellyfin's persistent data directory.\n- The managed installer creates a package-local Python virtual environment and installs yt-dlp and its Python dependencies.\n- Existing private config.json, logs, retry state, and manual queue files are preserved. When the managed directory does not already contain them, runtime files are migrated from the previously detected package.\n- Added automatic detection of the managed package and its Python environment.\n- Added setup diagnostics for missing or incomplete configuration and missing yt-dlp.\n- Changed defaults for new configurations to 10 maximum downloads per run and 30 seconds between downloads. Existing explicit user values are preserved.\n- The managed installer currently supports Linux; Windows and macOS installation support remain future work.\n- Built for Jellyfin 10.11.x (targetAbi 10.11.0.0).",
         "targetAbi": "10.11.0.0",
