@@ -1,4 +1,5 @@
 using Jellyfin.Plugin.TrailerManager.Services;
+using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,6 +11,9 @@ public sealed class ServiceRegistrator : IPluginServiceRegistrator
 {
     public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
     {
-        serviceCollection.AddSingleton<TrailerManagerService>();
+        serviceCollection.AddSingleton<TrailerManagerService>(services =>
+            new TrailerManagerService(
+                services.GetRequiredService<IApplicationPaths>(),
+                applicationHost));
     }
 }

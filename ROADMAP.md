@@ -19,6 +19,8 @@ This project is being developed and tested first on one Jellyfin 10.11.11 server
 - [x] Detect common package-directory and Python locations when path overrides are blank.
 - [x] Show resolved installation paths in the dashboard and move manual path overrides into an Advanced section.
 - [ ] Validate the plugin-managed Linux installer on the live Raspberry Pi server.
+- [x] Make dashboard setup sections load independently and report stalled API requests rather than leaving placeholders indefinitely.
+- [x] Resolve the active Jellyfin user from the current server connection API client.
 - [ ] Complete a first-run guide and dependency diagnostics.
 - [x] Create GitHub Releases and a Jellyfin repository manifest.
 

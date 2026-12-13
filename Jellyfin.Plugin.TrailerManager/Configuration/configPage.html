@@ -155,27 +155,72 @@
   function errorText(err) {
     return err?.responseJSON?.message || err?.responseText || err?.message || 'Request failed. Check the Jellyfin server log.';
   }
+  function withTimeout(promise, label, timeoutMs = 12000) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timeout = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        reject(new Error(label + ' timed out after ' + Math.round(timeoutMs / 1000) + ' seconds.'));
+      }, timeoutMs);
+
+      Promise.resolve(promise).then(value => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        resolve(value);
+      }, error => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        reject(error);
+      });
+    });
+  }
+
   function api(method, endpoint, body) {
-    return ApiClient.ajax({
+    const request = ApiClient.ajax({
       type: method,
       url: ApiClient.getUrl('TrailerManager/' + endpoint),
       data: body === undefined ? undefined : JSON.stringify(body),
       contentType: 'application/json',
       dataType: 'json'
     });
+    return withTimeout(request, 'Trailer Manager ' + endpoint + ' request');
   }
 
   function detectCurrentJellyfinUserId() {
     try {
-      if (typeof ApiClient.getCurrentUserId === 'function') {
+      // Jellyfin's dashboard helper gets the user from the active server connection.
+      if (typeof ServerConnections !== 'undefined' &&
+          typeof ServerConnections.currentApiClient === 'function') {
+        const activeClient = ServerConnections.currentApiClient();
+        if (activeClient && typeof activeClient.getCurrentUserId === 'function') {
+          const id = activeClient.getCurrentUserId();
+          if (id) return String(id);
+        }
+        if (activeClient && typeof activeClient.getCurrentUser === 'function') {
+          const user = activeClient.getCurrentUser();
+          if (user?.Id || user?.id) return String(user.Id || user.id);
+        }
+      }
+
+      if (typeof Dashboard !== 'undefined' && typeof Dashboard.getCurrentUserId === 'function') {
+        const id = Dashboard.getCurrentUserId();
+        if (id) return String(id);
+      }
+
+      if (typeof ApiClient !== 'undefined' && typeof ApiClient.getCurrentUserId === 'function') {
         const id = ApiClient.getCurrentUserId();
         if (id) return String(id);
       }
-      if (typeof ApiClient.getCurrentUser === 'function') {
+      if (typeof ApiClient !== 'undefined' && typeof ApiClient.getCurrentUser === 'function') {
         const user = ApiClient.getCurrentUser();
-        return user?.Id || user?.id || '';
+        if (user?.Id || user?.id) return String(user.Id || user.id);
       }
-    } catch (err) { }
+    } catch (err) {
+      console.warn('Trailer Manager could not detect the current Jellyfin user:', err);
+    }
     return '';
   }
 
@@ -247,23 +292,55 @@
       else if (s.exitCode !== null && s.exitCode !== undefined) message('Last scan exited with code ' + s.exitCode + '.');
       else message('Idle.');
     } catch (err) {
-      el('Readiness').textContent = 'Could not contact the plugin API.';
+      el('Readiness').textContent = 'Could not contact the plugin API: ' + errorText(err);
+      el('ResolvedPaths').textContent = 'Installation paths could not be loaded because the plugin status API did not respond.';
+      el('InstallStatus').textContent = 'Could not check installer status: ' + errorText(err);
       message(errorText(err));
       el('Run').disabled = true;
+      el('Install').disabled = false;
     }
   }
 
   page.addEventListener('pageshow', async function () {
     Dashboard.showLoadingMsg();
+    const loadErrors = [];
+
+    // Keep each section independent. A failed connection request must not prevent
+    // settings, installation paths, or the manual scan status from loading.
     try {
-      const c = await ApiClient.getPluginConfiguration(pluginId);
+      const c = await withTimeout(
+        ApiClient.getPluginConfiguration(pluginId),
+        'Plugin configuration request'
+      );
       el('PackageDirectory').value = c.PackageDirectory || '';
       el('PythonExecutable').value = c.PythonExecutable || '';
+    } catch (err) {
+      loadErrors.push('Plugin configuration: ' + errorText(err));
+    }
+
+    try {
       await loadConnectionSettings();
+    } catch (err) {
+      el('JellyfinUrlHelp').textContent = 'Could not load connection settings: ' + errorText(err);
+      el('JellyfinUserIdHelp').textContent = 'Could not load connection settings. You can still enter the user ID manually.';
+      el('JellyfinApiKeyStatus').textContent = 'Could not check whether a Jellyfin API key is saved.';
+      el('TmdbApiKeyStatus').textContent = 'Could not check whether a TMDb API key is saved.';
+      loadErrors.push('Connection settings: ' + errorText(err));
+    }
+
+    try {
       await loadSettings();
-      await refresh();
-    } catch (err) { message(errorText(err)); }
-    finally { Dashboard.hideLoadingMsg(); }
+    } catch (err) {
+      loadErrors.push('Downloader settings: ' + errorText(err));
+    }
+
+    await refresh();
+
+    if (loadErrors.length) {
+      message('Some setup information could not be loaded. ' + loadErrors.join(' | '));
+    }
+    Dashboard.hideLoadingMsg();
+
     if (timer) clearInterval(timer);
     timer = setInterval(refresh, 4000);
   });
@@ -353,9 +430,11 @@
   el('Install').addEventListener('click', async function () {
     if (!window.confirm('Install or update the companion downloader in Jellyfin’s data directory? Existing config.json and runtime files will be preserved.')) return;
     this.disabled = true;
+    el('InstallStatus').textContent = 'Sending installation request to the plugin...';
     message('Starting downloader installation...');
     try {
       await api('POST', 'Install');
+      el('InstallStatus').textContent = 'Installation request accepted. Waiting for installer status...';
       message('Downloader installation started. Progress will appear below.');
     } catch (err) {
       message('Could not start downloader installation: ' + errorText(err));

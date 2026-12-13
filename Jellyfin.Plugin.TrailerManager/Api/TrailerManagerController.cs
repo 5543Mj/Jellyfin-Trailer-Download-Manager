@@ -16,7 +16,11 @@ public sealed class TrailerManagerController : ControllerBase
     public TrailerManagerController(TrailerManagerService service) => _service = service;
 
     [HttpGet("Status")]
-    public IActionResult Status() => Ok(_service.GetStatus());
+    public IActionResult Status()
+    {
+        try { return Ok(_service.GetStatus()); }
+        catch (Exception ex) { return StatusCode(500, new { message = ex.Message }); }
+    }
 
     [HttpGet("Settings")]
     public IActionResult Settings()
@@ -26,7 +30,11 @@ public sealed class TrailerManagerController : ControllerBase
     }
 
     [HttpGet("Connection")]
-    public IActionResult Connection() => Ok(_service.GetConnectionSettings());
+    public IActionResult Connection()
+    {
+        try { return Ok(_service.GetConnectionSettings()); }
+        catch (Exception ex) { return StatusCode(500, new { message = ex.Message }); }
+    }
 
     [HttpPost("Connection")]
     public IActionResult SaveConnection([FromBody] JsonObject settings)

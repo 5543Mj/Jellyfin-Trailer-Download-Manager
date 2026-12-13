@@ -23,6 +23,9 @@ A Jellyfin 10.11 plugin dashboard for running the companion Python trailer downl
 - Shows resolved installation paths in the dashboard; custom paths remain available under Advanced installation path overrides.
 - Configure Jellyfin and TMDb connections from the dashboard; API keys are write-only and never returned to the browser.
 - Automatically detects a local Jellyfin API URL and the dashboard's currently signed-in user when those values have not been saved.
+- Dashboard startup loads connection settings, downloader settings, and installation status independently, so one failing API request cannot leave the entire page stuck on its initial placeholders.
+- Startup requests have timeouts and display section-specific errors.
+
 
 ## Install through the Jellyfin catalog
 
@@ -74,6 +77,7 @@ Custom installations can use the Advanced path overrides in the dashboard. The p
 ## Safety
 
 - Plugin API endpoints require administrator elevation.
+- The plugin service explicitly uses the IServerApplicationHost instance supplied by Jellyfin during plugin service registration.
 - The process is launched directly, without constructing shell commands from dashboard input.
 - Saved API keys are never returned by plugin settings/status endpoints; connection settings only report whether a key exists.
 - On Linux, downloader config is written with owner-only file permissions in the Jellyfin-managed data directory.
