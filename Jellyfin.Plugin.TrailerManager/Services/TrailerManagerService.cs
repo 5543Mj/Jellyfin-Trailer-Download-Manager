@@ -54,14 +54,17 @@ public sealed class TrailerManagerService
     {
         var config = TryReadConfig();
         var storedUrl = ReadString(config, "jellyfin_url", "").Trim();
+        var storedUserId = ReadString(config, "jellyfin_user_id", "").Trim();
+        var jellyfinApiKey = ReadString(config, "jellyfin_api_key", "").Trim();
+        var tmdbApiKey = ReadString(config, "tmdb_api_key", "").Trim();
         var detectedUrl = DetectLocalJellyfinUrl();
         return new
         {
             jellyfinUrl = string.IsNullOrWhiteSpace(storedUrl) ? detectedUrl : storedUrl,
             detectedJellyfinUrl = detectedUrl,
-            jellyfinUserId = ReadString(config, "jellyfin_user_id", ""),
-            hasJellyfinApiKey = !string.IsNullOrWhiteSpace(ReadString(config, "jellyfin_api_key", "")),
-            hasTmdbApiKey = !string.IsNullOrWhiteSpace(ReadString(config, "tmdb_api_key", ""))
+            jellyfinUserId = storedUserId.StartsWith("PASTE_", StringComparison.OrdinalIgnoreCase) ? "" : storedUserId,
+            hasJellyfinApiKey = !string.IsNullOrWhiteSpace(jellyfinApiKey) && !jellyfinApiKey.StartsWith("PASTE_", StringComparison.OrdinalIgnoreCase),
+            hasTmdbApiKey = !string.IsNullOrWhiteSpace(tmdbApiKey) && !tmdbApiKey.StartsWith("PASTE_", StringComparison.OrdinalIgnoreCase)
         };
     }
 

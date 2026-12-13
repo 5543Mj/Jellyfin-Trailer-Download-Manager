@@ -1,5 +1,5 @@
 {
-  "jellyfin_url": "http://127.0.0.1:8096",
+  "jellyfin_url": "",
   "jellyfin_user_id": "PASTE_JELLYFIN_USER_ID",
   "jellyfin_api_key": "PASTE_JELLYFIN_API_KEY",
   "tmdb_api_key": "PASTE_TMDB_API_KEY",
