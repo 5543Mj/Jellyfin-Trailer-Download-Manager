@@ -298,7 +298,7 @@
       checkbox.type = 'checkbox';
       checkbox.setAttribute('is', 'emby-checkbox');
       checkbox.dataset.libraryId = String(library.Id);
-      checkbox.checked = selectedIds.has(String(library.Id));
+      checkbox.checked = selectedIds.has(String(library.Id).toLowerCase());
 
       const name = document.createElement('span');
       name.textContent = String(library.Name || 'Unnamed library');
@@ -339,13 +339,13 @@
 
       const movies = libraries.filter(library => String(library.CollectionType).toLowerCase() === 'movies');
       const tvShows = libraries.filter(library => String(library.CollectionType).toLowerCase() === 'tvshows');
-      const savedIds = new Set((currentSettings?.enabledLibraryIds || []).map(String));
+      const savedIds = new Set((currentSettings?.enabledLibraryIds || []).map(value => String(value).toLowerCase()));
       const movieNames = new Set((currentSettings?.movieLibraryNames || []).map(name => String(name).toLowerCase()));
       const tvNames = new Set((currentSettings?.tvLibraryNames || []).map(name => String(name).toLowerCase()));
 
       let selectedIds;
       if (previousSelection) {
-        selectedIds = previousSelection;
+        selectedIds = new Set(Array.from(previousSelection, value => String(value).toLowerCase()));
       } else if (currentSettings?.hasLibrarySelection) {
         selectedIds = savedIds;
       } else {
@@ -365,7 +365,7 @@
       if (!libraries.length) {
         el('LibraryStatus').textContent = 'No Movies or TV Shows libraries were found for this Jellyfin user.';
       } else {
-        const visibleSelectedCount = libraries.filter(library => selectedIds.has(String(library.Id))).length;
+        const visibleSelectedCount = libraries.filter(library => selectedIds.has(String(library.Id).toLowerCase())).length;
         el('LibraryStatus').textContent =
           'Detected ' + movies.length + ' movie library/libraries and ' + tvShows.length +
           ' TV library/libraries. ' + visibleSelectedCount + ' currently selected. Save downloader settings to apply changes.';
@@ -524,6 +524,15 @@
       message('Enable at least one trailer resolution.');
       return;
     }
+    if (!librariesLoaded) {
+      message('Refresh the Jellyfin library list successfully before saving library selections.');
+      return;
+    }
+    const selectedLibraryIds = getSelectedLibraryIds();
+    if (!selectedLibraryIds.length) {
+      message('Select at least one Movies or TV Shows library before saving.');
+      return;
+    }
     const settings = {
       maxDownloadAttemptsPerRun: Number(el('MaxAttempts').value),
       secondsBetweenDownloads: Number(el('Delay').value),
@@ -532,16 +541,23 @@
       dryRun: el('DryRun').checked,
       trailerDestinationMode: el('TrailerDestinationMode').value,
       trailerFolder: el('TrailerFolder').value.trim(),
-      enabledResolutions
+      enabledResolutions,
+      enabledLibraryIds: selectedLibraryIds
     };
-    if (librariesLoaded) {
-      settings.enabledLibraryIds = getSelectedLibraryIds();
-    }
     Dashboard.showLoadingMsg();
     try {
-      await api('POST', 'Settings', settings);
+      const saved = await api('POST', 'Settings', settings);
       await loadSettings();
-      message('Downloader settings saved.');
+      const savedIds = new Set((saved.enabledLibraryIds || []).map(value => String(value).toLowerCase()));
+      const allSaved = saved.hasLibrarySelection &&
+        selectedLibraryIds.every(id => savedIds.has(String(id).toLowerCase())) &&
+        savedIds.size === selectedLibraryIds.length;
+      if (!allSaved) {
+        message('Settings saved, but the server did not confirm the selected library IDs. Refresh the page and check the selection before scanning.');
+      } else {
+        el('LibraryStatus').textContent = 'Saved ' + savedIds.size + ' selected Jellyfin library/libraries. The next scan will use this selection.';
+        message('Downloader settings and library selection saved.');
+      }
       await refresh();
     } catch (err) { message('Could not save settings: ' + errorText(err)); }
     finally { Dashboard.hideLoadingMsg(); }
