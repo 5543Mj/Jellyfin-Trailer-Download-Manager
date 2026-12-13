@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller;
+using System.Net;
 
 namespace Jellyfin.Plugin.TrailerManager.Services;
 
@@ -131,10 +132,7 @@ public sealed class TrailerManagerService
         {
             // The downloader runs on this host. Use loopback + Jellyfin's actual HTTP port
             // and let Jellyfin include its configured BaseUrl in the result.
-            return _serverApplicationHost.GetLocalApiUrl(
-                "127.0.0.1",
-                Uri.UriSchemeHttp,
-                _serverApplicationHost.HttpPort);
+            return _serverApplicationHost.GetApiUrlForLocalAccess(IPAddress.Loopback, allowHttps: false);
         }
         catch
         {
