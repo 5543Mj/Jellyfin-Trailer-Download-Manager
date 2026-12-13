@@ -1,1 +1,20 @@
-[]
+[
+  {
+    "category": "General",
+    "guid": "a74d6279-7e2f-48d5-8ca8-4d7a8dd4c7a1",
+    "name": "Trailer Manager",
+    "description": "Jellyfin dashboard plugin for running and configuring a companion trailer downloader for movies and TV series.",
+    "owner": "5543Mj",
+    "overview": "Download and manage movie and TV-series trailers from Jellyfin.",
+    "versions": [
+      {
+        "version": "0.3.0.0",
+        "changelog": "## Jellyfin Trailer Download Manager 0.3.0.0\n\n- Added automatic discovery of common downloader package locations and Python executables when the path overrides are blank.\n- Displayed the resolved package and Python paths, including whether each was detected automatically or supplied as an override.\n- Moved manual installation path fields into an Advanced section while preserving custom-path support.\n- Kept existing downloader settings and the separate private config.json in place.\n- Built for Jellyfin 10.11.x (targetAbi 10.11.0.0).",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/5543Mj/Jellyfin-Trailer-Download-Manager/releases/download/v0.3.0.0/TrailerManagerPlugin.zip",
+        "checksum": "5cb2122c5a54a901467da573e7e75525",
+        "timestamp": "2026-12-13T02:39:59Z"
+      }
+    ]
+  }
+]
