@@ -120,10 +120,10 @@ class ResolutionPriorityTests(unittest.TestCase):
 class LibrarySelectionTests(unittest.TestCase):
     def setUp(self) -> None:
         self.views = [
-            {"Id": "movie-library-a", "Name": "Films", "CollectionType": "movies"},
-            {"Id": "movie-library-b", "Name": "Home Movies", "CollectionType": "movies"},
-            {"Id": "tv-library-a", "Name": "Cartoons", "CollectionType": "tvshows"},
-            {"Id": "music-library", "Name": "Music", "CollectionType": "music"},
+            {"Id": "11111111-1111-4111-8111-111111111111", "Name": "Films", "CollectionType": "movies"},
+            {"Id": "22222222-2222-4222-8222-222222222222", "Name": "Home Movies", "CollectionType": "movies"},
+            {"Id": "33333333-3333-4333-8333-333333333333", "Name": "Cartoons", "CollectionType": "tvshows"},
+            {"Id": "44444444-4444-4444-8444-444444444444", "Name": "Music", "CollectionType": "music"},
         ]
 
     def fake_items(self, base_url, user_id, library_id, item_type, headers):
@@ -134,7 +134,10 @@ class LibrarySelectionTests(unittest.TestCase):
         }]
 
     def test_selected_library_ids_control_movie_and_tv_scanning(self) -> None:
-        config = {"enabled_library_ids": ["movie-library-a", "tv-library-a"]}
+        config = {"enabled_library_ids": [
+            "11111111-1111-4111-8111-111111111111",
+            "33333333-3333-4333-8333-333333333333",
+        ]}
         with patch.object(trailer_manager, "get_views", return_value=self.views), \
              patch.object(trailer_manager, "get_library_items", side_effect=self.fake_items):
             targets = trailer_manager.build_targets(config, "http://localhost:8096", "user", {})
@@ -143,6 +146,13 @@ class LibrarySelectionTests(unittest.TestCase):
             {(item["library"], item["type"]) for item in targets},
             {("Films", "Movie"), ("Cartoons", "TV Series")},
         )
+
+    def test_selected_library_ids_are_case_insensitive(self) -> None:
+        config = {"enabled_library_ids": ["11111111-1111-4111-8111-111111111111".upper()]}
+        with patch.object(trailer_manager, "get_views", return_value=self.views), \\
+             patch.object(trailer_manager, "get_library_items", side_effect=self.fake_items):
+            targets = trailer_manager.build_targets(config, "http://localhost:8096", "user", {})
+        self.assertEqual([item["library"] for item in targets], ["Films"])
 
     def test_empty_selection_prevents_scanning(self) -> None:
         with self.assertRaisesRegex(trailer_manager.ManagerError, "No Jellyfin libraries are enabled"):
