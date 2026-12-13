@@ -8,6 +8,14 @@
     "overview": "Download and manage movie and TV-series trailers from Jellyfin.",
     "versions": [
       {
+        "version": "0.5.1.0",
+        "changelog": "# Jellyfin Trailer Download Manager 0.5.1.0\n\n- Fixed plugin service registration to pass Jellyfin's supplied IServerApplicationHost instance explicitly.\n- Made connection and status API errors return diagnostic responses.\n- Dashboard setup sections now load independently; a failed connection/settings request no longer blocks downloader settings and installation status.\n- Added request timeouts and section-specific error messages to prevent indefinite initial placeholders.\n- Improved signed-in user detection by using Jellyfin's active server connection API client first, then safe fallbacks.\n- Added clearer feedback while the downloader installation request starts.\n- Built for Jellyfin 10.11.x (targetAbi 10.11.0.0).",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/5543Mj/Jellyfin-Trailer-Download-Manager/releases/download/v0.5.1.0/TrailerManagerPlugin.zip",
+        "checksum": "2c0b509c6b73ec72af4343da50e2aeea",
+        "timestamp": "2026-12-13T20:59:48Z"
+      },
+      {
         "version": "0.5.0.0",
         "changelog": "# Jellyfin Trailer Download Manager 0.5.0.0\n\n- Added dashboard fields for Jellyfin server URL, Jellyfin library user ID, Jellyfin API key, and TMDb API key.\n- Auto-detects a local Jellyfin API URL using the server's configured HTTP port and Base URL.\n- Auto-suggests the current signed-in Jellyfin dashboard user's ID when no library user ID is already saved.\n- API key fields are write-only: API responses report whether each key is saved but never return the saved value.\n- Restricts the downloader config file to owner read/write permissions on supported Unix filesystems; credential entry requires the Jellyfin-managed downloader package.\n- Redacts TMDb API keys from request URLs and response bodies before logging errors.\n- Built for Jellyfin 10.11.x (targetAbi 10.11.0.0).",
         "targetAbi": "10.11.0.0",
