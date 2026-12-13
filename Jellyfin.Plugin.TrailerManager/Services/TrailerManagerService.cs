@@ -37,13 +37,18 @@ public sealed class TrailerManagerService
         return new
         {
             maxDownloadAttemptsPerRun = ReadInt(json, "max_download_attempts_per_run", 10),
-            secondsBetweenDownloads = ReadInt(json, "seconds_between_downloads", 30),
+            secondsBetweenDownloads = ReadInt(json, "seconds_between_downloads", 5),
             noEnglishRetryDays = ReadInt(json, "no_english_retry_days", 30),
             failedRetryDays = ReadInt(json, "failed_retry_days", 7),
             dryRun = ReadBool(json, "dry_run", true),
             trailerDestinationMode = ReadString(json, "trailer_destination_mode", "central"),
             trailerFolder = ReadString(json, "trailer_folder", ""),
-            enabledResolutions = ReadIntArray(json, "enabled_resolutions", new[] { 1080, 720 })
+            enabledResolutions = ReadIntArray(json, "enabled_resolutions", new[] { 1080, 720 }),
+            hasLibrarySelection = json["enabled_library_ids"] is JsonArray,
+            enabledLibraryIds = ReadStringArray(json, "enabled_library_ids", Array.Empty<string>()),
+            movieLibraryNames = ReadStringArray(json, "movie_library_names", Array.Empty<string>()),
+            tvLibraryNames = ReadStringArray(json, "tv_library_names", new[] { "Cartoons", "Shows", "Series" }),
+            includeTvSeries = ReadBool(json, "include_tv_series", true)
         };
     }
 
@@ -154,13 +159,16 @@ public sealed class TrailerManagerService
     {
         ArgumentNullException.ThrowIfNull(settings);
         var max = GetInt(settings, "maxDownloadAttemptsPerRun", 10);
-        var delay = GetInt(settings, "secondsBetweenDownloads", 30);
+        var delay = GetInt(settings, "secondsBetweenDownloads", 5);
         var noEnglish = GetInt(settings, "noEnglishRetryDays", 30);
         var failed = GetInt(settings, "failedRetryDays", 7);
         var dryRun = GetBool(settings, "dryRun", true);
         var destinationMode = GetString(settings, "trailerDestinationMode", "central").Trim().ToLowerInvariant();
         var trailerFolder = GetString(settings, "trailerFolder", "").Trim();
         var enabledResolutions = GetIntArray(settings, "enabledResolutions", new[] { 1080, 720 });
+        var enabledLibraryIds = settings.ContainsKey("enabledLibraryIds")
+            ? GetGuidArray(settings, "enabledLibraryIds")
+            : null;
 
         if (enabledResolutions.Length == 0 || enabledResolutions.Any(value => value is not (480 or 720 or 1080 or 1440)))
             throw new ArgumentException("Enable at least one supported resolution: 480p, 720p, 1080p, or 2K (1440p).", "enabledResolutions");
@@ -191,6 +199,13 @@ public sealed class TrailerManagerService
             foreach (var resolution in enabledResolutions.Distinct().OrderByDescending(value => value))
                 resolutionArray.Add(resolution);
             root["enabled_resolutions"] = resolutionArray;
+            if (enabledLibraryIds is not null)
+            {
+                var libraryArray = new JsonArray();
+                foreach (var libraryId in enabledLibraryIds)
+                    libraryArray.Add(libraryId);
+                root["enabled_library_ids"] = libraryArray;
+            }
             WriteConfig(root);
         }
     }
@@ -744,6 +759,48 @@ public sealed class TrailerManagerService
         {
             throw new ArgumentException("Resolution choices must contain whole-number heights.", key);
         }
+    }
+
+    private static string[] ReadStringArray(JsonObject root, string key, string[] fallback)
+    {
+        try
+        {
+            if (root[key] is not JsonArray array) return fallback;
+            return array
+                .Select(item => item?.GetValue<string>()?.Trim() ?? "")
+                .Where(value => !string.IsNullOrWhiteSpace(value))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+        catch
+        {
+            return fallback;
+        }
+    }
+
+    private static string[] GetGuidArray(JsonObject root, string key)
+    {
+        if (!root.TryGetPropertyValue(key, out var node) || node is null)
+            return Array.Empty<string>();
+        if (node is not JsonArray array)
+            throw new ArgumentException("Selected libraries must be supplied as an array of Jellyfin library IDs.", key);
+
+        var values = new List<string>();
+        foreach (var item in array)
+        {
+            string value;
+            try { value = item?.GetValue<string>()?.Trim() ?? ""; }
+            catch { throw new ArgumentException("A selected Jellyfin library ID is invalid.", key); }
+
+            if (string.IsNullOrWhiteSpace(value))
+                continue;
+            if (!Guid.TryParse(value, out _))
+                throw new ArgumentException("A selected Jellyfin library ID is invalid.", key);
+            if (!values.Contains(value, StringComparer.OrdinalIgnoreCase))
+                values.Add(value);
+        }
+
+        return values.ToArray();
     }
 
     private static int GetInt(JsonObject root, string key, int fallback)
