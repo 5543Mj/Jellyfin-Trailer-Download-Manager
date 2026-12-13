@@ -58,9 +58,16 @@ public sealed class TrailerManagerService
         var jellyfinApiKey = ReadString(config, "jellyfin_api_key", "").Trim();
         var tmdbApiKey = ReadString(config, "tmdb_api_key", "").Trim();
         var detectedUrl = DetectLocalJellyfinUrl();
+        var normalizedStoredUrl = storedUrl.TrimEnd('/');
+        var isLegacyDefaultUrl = string.Equals(
+            normalizedStoredUrl,
+            "http://127.0.0.1:8096",
+            StringComparison.OrdinalIgnoreCase);
+        var shouldUseDetectedUrl = !string.IsNullOrWhiteSpace(detectedUrl) &&
+            (string.IsNullOrWhiteSpace(storedUrl) || isLegacyDefaultUrl);
         return new
         {
-            jellyfinUrl = string.IsNullOrWhiteSpace(storedUrl) ? detectedUrl : storedUrl,
+            jellyfinUrl = shouldUseDetectedUrl ? detectedUrl : storedUrl,
             detectedJellyfinUrl = detectedUrl,
             jellyfinUserId = storedUserId.StartsWith("PASTE_", StringComparison.OrdinalIgnoreCase) ? "" : storedUserId,
             hasJellyfinApiKey = !string.IsNullOrWhiteSpace(jellyfinApiKey) && !jellyfinApiKey.StartsWith("PASTE_", StringComparison.OrdinalIgnoreCase),

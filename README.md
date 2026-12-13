@@ -77,6 +77,7 @@ Custom installations can use the Advanced path overrides in the dashboard. The p
 - The process is launched directly, without constructing shell commands from dashboard input.
 - Saved API keys are never returned by plugin settings/status endpoints; connection settings only report whether a key exists.
 - On Linux, downloader config is written with owner-only file permissions in the Jellyfin-managed data directory.
+- API keys are stored as plaintext in the local config.json (not encrypted at rest); the file is restricted to owner read/write on supported Unix filesystems, so it is accessible to the Jellyfin service account and system administrators.
 - TMDb API keys are redacted from request URLs and error bodies before they are written to activity logs.
 - Overlapping scans are refused.
 - Settings cannot be changed while a scan is running.
