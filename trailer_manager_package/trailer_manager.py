@@ -35,6 +35,7 @@ REPORT_NAME = "Trailer Download Manual Queue.txt"
 VIDEO_EXTENSIONS = {".webm", ".mp4", ".mkv", ".m4v", ".mov", ".avi", ".wmv", ".mpg", ".mpeg", ".ts", ".ogv"}
 SUPPORTED_RESOLUTIONS = (480, 720, 1080, 1440)
 DEFAULT_ENABLED_RESOLUTIONS = (1080, 720)
+DOWNLOADER_VERSION = "0.5.4.0"
 
 logging.basicConfig(
     level=logging.INFO,
@@ -240,7 +241,7 @@ def item_year(item: dict[str, Any]) -> str | None:
 def build_targets(config: dict[str, Any], base_url: str, user_id: str, headers: dict[str, str]) -> list[dict[str, Any]]:
     has_library_selection = "enabled_library_ids" in config
     enabled_library_ids = {
-        str(value).strip() for value in config.get("enabled_library_ids", [])
+        str(value).strip().casefold() for value in config.get("enabled_library_ids", [])
         if str(value).strip()
     }
     if has_library_selection and not enabled_library_ids:
@@ -254,6 +255,8 @@ def build_targets(config: dict[str, Any], base_url: str, user_id: str, headers: 
     targets: list[dict[str, Any]] = []
     seen_ids: set[tuple[str, str]] = set()
     matched_selected_libraries = 0
+    selected_library_labels: list[str] = []
+    found_selected_ids: set[str] = set()
 
     for library in views:
         collection_type = str(library.get("CollectionType") or "").casefold()
@@ -265,7 +268,8 @@ def build_targets(config: dict[str, Any], base_url: str, user_id: str, headers: 
         item_type: str | None = None
         media_kind: str | None = None
         if has_library_selection:
-            if library_id not in enabled_library_ids:
+            normalized_library_id = library_id.casefold()
+            if normalized_library_id not in enabled_library_ids:
                 continue
             if collection_type == "movies":
                 item_type, media_kind = "Movie", "Movie"
@@ -274,6 +278,8 @@ def build_targets(config: dict[str, Any], base_url: str, user_id: str, headers: 
             else:
                 continue
             matched_selected_libraries += 1
+            found_selected_ids.add(normalized_library_id)
+            selected_library_labels.append(f"{media_kind}: {library_name}")
         elif collection_type == "movies" and (not movie_names or library_name.casefold() in movie_names):
             item_type, media_kind = "Movie", "Movie"
         elif config.get("include_tv_series", True) and collection_type == "tvshows" and library_name.casefold() in tv_names:
@@ -282,7 +288,6 @@ def build_targets(config: dict[str, Any], base_url: str, user_id: str, headers: 
         if not item_type:
             continue
 
-        log.info("Reading %s library: %s", media_kind, library_name)
         for item in get_library_items(base_url, user_id, library_id, item_type, headers):
             item_id = str(item.get("Id") or "")
             if not item_id or (media_kind, item_id) in seen_ids:
@@ -303,6 +308,32 @@ def build_targets(config: dict[str, Any], base_url: str, user_id: str, headers: 
     if has_library_selection and matched_selected_libraries == 0:
         raise ManagerError(
             "None of the selected Jellyfin libraries were found for this user. Refresh the library list and save the selection again."
+        )
+
+    if has_library_selection:
+        missing_ids = enabled_library_ids.difference(found_selected_ids)
+        log.info(
+            "Library selection: dashboard checkboxes (%d ID(s)); selected libraries: %s",
+            len(enabled_library_ids),
+            "; ".join(selected_library_labels) if selected_library_labels else "(none)",
+        )
+        if missing_ids:
+            log.warning(
+                "%d saved library ID(s) were not visible to this Jellyfin user. Refresh the library list and save again.",
+                len(missing_ids),
+            )
+    else:
+        legacy_selection = []
+        for library in views:
+            kind = str(library.get("CollectionType") or "").casefold()
+            name = str(library.get("Name") or "")
+            if kind == "movies" and (not movie_names or name.casefold() in movie_names):
+                legacy_selection.append("Movie: " + name)
+            elif kind == "tvshows" and config.get("include_tv_series", True) and name.casefold() in tv_names:
+                legacy_selection.append("TV Series: " + name)
+        log.info(
+            "Library selection: legacy config.json name filters; selected libraries: %s",
+            "; ".join(legacy_selection) if legacy_selection else "(none)",
         )
 
     # Add a year only when two items would otherwise write to the same filename.
@@ -650,6 +681,9 @@ def write_manual_report(folder: Path, unresolved: list[dict[str, str]], summary:
 def main() -> int:
     try:
         config = load_config()
+        log.info("Trailer Manager downloader version %s", DOWNLOADER_VERSION)
+        log.info("Downloader script: %s", Path(__file__).resolve())
+        log.info("Downloader configuration: %s", CONFIG_PATH.resolve())
         trailer_folder = Path(os.path.expanduser(config["trailer_folder"])).resolve()
         destination_mode = str(config.get("trailer_destination_mode", "central")).strip().casefold()
         if destination_mode == "central":
