@@ -23,8 +23,10 @@ A Jellyfin 10.11 plugin dashboard for running the companion Python trailer downl
 - Shows resolved installation paths in the dashboard; custom paths remain available under Advanced installation path overrides.
 - Configure Jellyfin and TMDb connections from the dashboard; API keys are write-only and never returned to the browser.
 - Automatically detects a local Jellyfin API URL and the dashboard's currently signed-in user when those values have not been saved.
+- Automatically detects that user's Movies and TV Shows libraries and provides per-library scan checkboxes; selections are saved by library ID.
 - Dashboard startup loads connection settings, downloader settings, and installation status independently, so one failing API request cannot leave the entire page stuck on its initial placeholders.
 - Startup requests have timeouts and display section-specific errors.
+- The downloader processes one library item at a time; an optional cooldown reduces bursts of TMDb/YouTube requests between attempted trailer items.
 - The build workflow syntax-checks the embedded dashboard JavaScript before publishing.
 
 
