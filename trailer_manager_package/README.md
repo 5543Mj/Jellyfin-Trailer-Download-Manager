@@ -99,3 +99,4 @@ The downloader stores its config, log, retry state, and manual queue beside `tra
 
 
 Set `no_english_retry_days` or `failed_retry_days` to `0` to retry those items on the next manual scan. Positive values defer the next retry until that many days have elapsed.
+The downloader logs its version and the exact script/config paths it is using. It also prints a single summary of the libraries selected for the run, based on saved dashboard library IDs when present. This makes it straightforward to spot an old companion package that has not yet been updated.
