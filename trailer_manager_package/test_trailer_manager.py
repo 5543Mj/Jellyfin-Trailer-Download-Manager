@@ -71,7 +71,7 @@ class ConfigDefaultTests(unittest.TestCase):
                 config = trailer_manager.load_config()
 
         self.assertEqual(config["max_download_attempts_per_run"], 10)
-        self.assertEqual(config["seconds_between_downloads"], 30)
+        self.assertEqual(config["seconds_between_downloads"], 5)
 
     def test_existing_explicit_values_are_preserved(self) -> None:
         configured = {
@@ -114,6 +114,56 @@ class ResolutionPriorityTests(unittest.TestCase):
         result = trailer_manager.choose_download_format(info, [720])
         self.assertIsNotNone(result)
         self.assertEqual(result["height"], 720)
+
+
+
+class LibrarySelectionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.views = [
+            {"Id": "movie-library-a", "Name": "Films", "CollectionType": "movies"},
+            {"Id": "movie-library-b", "Name": "Home Movies", "CollectionType": "movies"},
+            {"Id": "tv-library-a", "Name": "Cartoons", "CollectionType": "tvshows"},
+            {"Id": "music-library", "Name": "Music", "CollectionType": "music"},
+        ]
+
+    def fake_items(self, base_url, user_id, library_id, item_type, headers):
+        return [{
+            "Id": "item-" + library_id,
+            "Name": "Example " + item_type,
+            "ProviderIds": {"Tmdb": "123"},
+        }]
+
+    def test_selected_library_ids_control_movie_and_tv_scanning(self) -> None:
+        config = {"enabled_library_ids": ["movie-library-a", "tv-library-a"]}
+        with patch.object(trailer_manager, "get_views", return_value=self.views), \
+             patch.object(trailer_manager, "get_library_items", side_effect=self.fake_items):
+            targets = trailer_manager.build_targets(config, "http://localhost:8096", "user", {})
+
+        self.assertEqual(
+            {(item["library"], item["type"]) for item in targets},
+            {("Films", "Movie"), ("Cartoons", "TV Series")},
+        )
+
+    def test_empty_selection_prevents_scanning(self) -> None:
+        with self.assertRaisesRegex(trailer_manager.ManagerError, "No Jellyfin libraries are enabled"):
+            trailer_manager.build_targets(
+                {"enabled_library_ids": []}, "http://localhost:8096", "user", {}
+            )
+
+    def test_legacy_name_selection_still_works_without_library_ids(self) -> None:
+        config = {
+            "movie_library_names": ["Films"],
+            "tv_library_names": ["Cartoons"],
+            "include_tv_series": True,
+        }
+        with patch.object(trailer_manager, "get_views", return_value=self.views), \
+             patch.object(trailer_manager, "get_library_items", side_effect=self.fake_items):
+            targets = trailer_manager.build_targets(config, "http://localhost:8096", "user", {})
+
+        self.assertEqual(
+            {(item["library"], item["type"]) for item in targets},
+            {("Films", "Movie"), ("Cartoons", "TV Series")},
+        )
 
 
 class ManualRetryTests(unittest.TestCase):
