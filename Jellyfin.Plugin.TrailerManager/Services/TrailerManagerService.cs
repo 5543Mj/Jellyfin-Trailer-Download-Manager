@@ -383,6 +383,7 @@ public sealed class TrailerManagerService
             ConfigureManagedRuntime(start, _managedPackageDirectory);
             start.Environment["DENO_INSTALL"] = Path.Combine(_managedPackageDirectory, ".deno");
             start.Environment["DENO_DIR"] = Path.Combine(_managedPackageDirectory, ".deno", "cache");
+            start.Environment["PIP_CACHE_DIR"] = Path.Combine(_managedPackageDirectory, ".cache", "pip");
 
             using var process = new Process { StartInfo = start };
             if (!TryStartProcess(process))
