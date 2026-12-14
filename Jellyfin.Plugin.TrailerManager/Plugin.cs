@@ -42,6 +42,7 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         }
 
         Instance = null;
+        base.OnUninstalling();
     }
 
     public IEnumerable<PluginPageInfo> GetPages()
