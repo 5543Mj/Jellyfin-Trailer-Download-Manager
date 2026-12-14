@@ -8,6 +8,14 @@
     "overview": "Download and manage movie and TV-series trailers from Jellyfin.",
     "versions": [
       {
+        "version": "0.5.5.0",
+        "changelog": "# Jellyfin Trailer Download Manager 0.5.5.0\n\n- Added Jellyfin's uninstall lifecycle callback to remove the plugin's managed downloader directory and XML configuration when Trailer Manager is actually uninstalled. Ordinary plugin updates continue preserving user settings and runtime state.\n- Stops active downloader/installer child processes before deleting managed files; if a process cannot be stopped safely, cleanup aborts rather than deleting files underneath it.\n- Installs Deno privately inside the managed downloader directory when Node.js 22+ is not already available.\n- Keeps Deno, yt-dlp/XDG, and pip caches inside the managed downloader directory so uninstall removes plugin-specific runtime caches.\n- Leaves shared system dependencies such as Python and FFmpeg untouched.\n- Built for Jellyfin 10.11.x (targetAbi 10.11.0.0).",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/5543Mj/Jellyfin-Trailer-Download-Manager/releases/download/v0.5.5.0/TrailerManagerPlugin.zip",
+        "checksum": "781b4248db672417a05bfc7d18376932",
+        "timestamp": "2026-12-14T00:40:56Z"
+      },
+      {
         "version": "0.5.4.0",
         "changelog": "# Jellyfin Trailer Download Manager 0.5.4.0\n\n- Hardened library selection by normalizing Jellyfin library IDs before matching.\n- The settings page now requires a successful library discovery and at least one selected library before saving, then verifies that the server actually persisted the selected IDs.\n- Downloader startup logs now identify the running script/config paths and downloader version, making stale managed-package copies easy to identify.\n- Replaced repetitive per-library \"Reading ...\" messages with one summary listing the libraries actually selected for that run, and report unmatched saved IDs.\n- Added tests for ID-based selection, excluding unselected libraries, and case-insensitive ID matching.\n- Built for Jellyfin 10.11.x (targetAbi 10.11.0.0).",
         "targetAbi": "10.11.0.0",
