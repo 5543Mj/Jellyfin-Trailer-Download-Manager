@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using Jellyfin.Plugin.TrailerManager.Services;
 using Jellyfin.Plugin.TrailerManager.Configuration;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
@@ -22,6 +24,25 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     public static Plugin? Instance { get; private set; }
     public override string Name => "Trailer Manager";
     public override Guid Id => PluginId;
+
+    /// <summary>Removes private downloader data and plugin settings on actual uninstall.</summary>
+    public override void OnUninstalling()
+    {
+        TrailerManagerService.Current?.StopForUninstall();
+
+        var managedDataDirectory = Path.Combine(ApplicationPaths.DataPath, "trailer-manager");
+        if (Directory.Exists(managedDataDirectory))
+        {
+            Directory.Delete(managedDataDirectory, recursive: true);
+        }
+
+        if (File.Exists(ConfigurationFilePath))
+        {
+            File.Delete(ConfigurationFilePath);
+        }
+
+        Instance = null;
+    }
 
     public IEnumerable<PluginPageInfo> GetPages()
     {
