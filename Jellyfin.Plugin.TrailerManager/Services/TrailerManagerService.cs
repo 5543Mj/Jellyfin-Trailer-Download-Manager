@@ -339,7 +339,7 @@ public sealed class TrailerManagerService
             _output.Clear();
         }
 
-        _ = Task.Run(InstallAsync);
+        _activeOperation = Task.Run(InstallAsync);
     }
 
     private async Task InstallAsync()
