@@ -106,8 +106,6 @@ fi
 echo
 if [[ -x "$DENO_INSTALL/bin/deno" ]]; then
     echo "JavaScript runtime: private Deno found ($("$DENO_INSTALL/bin/deno" --version | head -n 1))"
-elif command -v deno >/dev/null 2>&1; then
-    echo "JavaScript runtime: system Deno found ($(deno --version | head -n 1))"
 elif command -v node >/dev/null 2>&1 && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' >/dev/null 2>&1; then
     echo "JavaScript runtime: Node.js found ($(node --version))"
 else
