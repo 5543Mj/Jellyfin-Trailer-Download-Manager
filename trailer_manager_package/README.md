@@ -39,9 +39,9 @@ The installer:
 3. Installs or upgrades `yt-dlp[default]` into that environment.
 4. Creates `config.json` from `config.example.json` only when no config already exists.
 5. Updates only `yt_dlp_path` in the private config, and fills `ffmpeg_path` only if it was blank.
-6. Checks for FFmpeg, ffprobe, and a supported JavaScript runtime.
+6. Checks for FFmpeg and ffprobe; uses Node.js 22+ if available, otherwise installs Deno privately inside the package. Deno and yt-dlp/Python caches are stored under the package directory.
 
-The installer does **not** overwrite an existing `config.json` or remove logs, retry state, manual queue entries, or downloaded trailers. It does not install system packages automatically.
+The installer does **not** overwrite an existing `config.json` or remove logs, retry state, manual queue entries, or downloaded trailers. It does not install system packages automatically. When used by the Jellyfin plugin, uninstalling Trailer Manager removes this managed package and its private runtimes/caches, but leaves shared Python and FFmpeg system packages untouched.
 
 ### Running with Jellyfin
 
