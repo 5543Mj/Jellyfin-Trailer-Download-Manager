@@ -602,11 +602,6 @@ public sealed class TrailerManagerService
             {
                 // The process exited while uninstallation was starting.
             }
-            catch (ObjectDisposedException)
-            {
-                // The operation completed and disposed the process.
-            }
-
             try
             {
                 if (!process.WaitForExit(30000))
@@ -615,10 +610,6 @@ public sealed class TrailerManagerService
             catch (InvalidOperationException)
             {
                 // The process is already stopped.
-            }
-            catch (ObjectDisposedException)
-            {
-                // The operation completed and disposed the process.
             }
         }
 
