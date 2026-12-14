@@ -5,6 +5,11 @@ APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_FILE="$APP_DIR/config.json"
 EXAMPLE_FILE="$APP_DIR/config.example.json"
 VENV_DIR="$APP_DIR/.venv"
+DENO_INSTALL="$APP_DIR/.deno"
+export DENO_INSTALL
+export DENO_DIR="$DENO_INSTALL/cache"
+export XDG_CACHE_HOME="$APP_DIR/.cache"
+export PIP_CACHE_DIR="$APP_DIR/.cache/pip"
 
 echo "Jellyfin Trailer Download Manager - Linux setup"
 echo "Package directory: $APP_DIR"
@@ -99,21 +104,32 @@ else
 fi
 
 echo
-if command -v deno >/dev/null 2>&1; then
-    echo "JavaScript runtime: Deno found ($(deno --version | head -n 1))"
+if [[ -x "$DENO_INSTALL/bin/deno" ]]; then
+    echo "JavaScript runtime: private Deno found ($("$DENO_INSTALL/bin/deno" --version | head -n 1))"
+elif command -v deno >/dev/null 2>&1; then
+    echo "JavaScript runtime: system Deno found ($(deno --version | head -n 1))"
 elif command -v node >/dev/null 2>&1 && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' >/dev/null 2>&1; then
     echo "JavaScript runtime: Node.js found ($(node --version))"
 else
-    echo "WARNING: No supported JavaScript runtime was found."
-    echo "For full YouTube support, yt-dlp recommends Deno 2.3+ or Node.js 22+."
-    echo "Install a supported runtime system-wide so the Jellyfin service can find it in PATH."
-    echo "Deno installation guide: https://docs.deno.com/runtime/getting_started/installation/"
+    echo "No supported JavaScript runtime found; installing Deno privately..."
+    if ! command -v curl >/dev/null 2>&1; then
+        echo "ERROR: curl is required to install the private Deno runtime."
+        exit 1
+    fi
+    curl -fsSL https://deno.land/install.sh | sh -s -- -y
+    if [[ ! -x "$DENO_INSTALL/bin/deno" ]]; then
+        echo "ERROR: Deno installer completed without creating $DENO_INSTALL/bin/deno"
+        exit 1
+    fi
+    echo "JavaScript runtime: private Deno installed ($("$DENO_INSTALL/bin/deno" --version | head -n 1))"
 fi
 
 echo
 echo "Setup environment:"
 echo "  Package directory: $APP_DIR"
 echo "  Python executable: $VENV_DIR/bin/python"
+echo "  Private Deno directory: $DENO_INSTALL"
+echo "  Runtime cache directory: $APP_DIR/.cache"
 echo
 echo "Next:"
 echo "  1. Open Jellyfin Dashboard > Plugins > Trailer Manager."
