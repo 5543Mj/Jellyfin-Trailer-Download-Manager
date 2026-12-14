@@ -17,8 +17,13 @@ public sealed class TrailerManagerService
     private readonly Queue<string> _output = new();
     private readonly string _managedPackageDirectory;
     private readonly IServerApplicationHost _serverApplicationHost;
+    private Process? _activeProcess;
+    private Task? _activeOperation;
     private bool _running;
     private bool _installing;
+    private bool _uninstalling;
+
+    public static TrailerManagerService? Current { get; private set; }
     private int? _exitCode;
     private string? _error;
     private string? _installError;
@@ -29,6 +34,7 @@ public sealed class TrailerManagerService
     {
         _managedPackageDirectory = Path.Combine(applicationPaths.DataPath, "trailer-manager");
         _serverApplicationHost = serverApplicationHost;
+        Current = this;
     }
 
     public object GetSettings()
@@ -277,6 +283,7 @@ public sealed class TrailerManagerService
     {
         lock (_gate)
         {
+            if (_uninstalling) throw new InvalidOperationException("Trailer Manager is being uninstalled.");
             if (_running || _installing) throw new InvalidOperationException("A trailer scan or downloader installation is already running.");
             var status = (dynamic)GetStatus();
             if (!(bool)status.isReady) throw new InvalidOperationException("Downloader setup is incomplete. Check the status diagnostics.");
@@ -295,6 +302,7 @@ public sealed class TrailerManagerService
             start.ArgumentList.Add("-u");
             start.ArgumentList.Add(Path.Combine(PackageDirectory(), "trailer_manager.py"));
             start.Environment["PYTHONUNBUFFERED"] = "1";
+            ConfigureManagedRuntime(start, PackageDirectory());
 
             _running = true;
             _exitCode = null;
@@ -302,7 +310,7 @@ public sealed class TrailerManagerService
             _started = DateTimeOffset.Now;
             _finished = null;
             _output.Clear();
-            _ = Task.Run(() => ExecuteAsync(start));
+            _activeOperation = Task.Run(() => ExecuteAsync(start));
         }
     }
 
@@ -314,6 +322,8 @@ public sealed class TrailerManagerService
     {
         lock (_gate)
         {
+            if (_uninstalling)
+                throw new InvalidOperationException("Trailer Manager is being uninstalled.");
             if (_running || _installing)
                 throw new InvalidOperationException("A scan or downloader installation is already running.");
             if (!OperatingSystem.IsLinux())
@@ -370,11 +380,16 @@ public sealed class TrailerManagerService
             start.ArgumentList.Add(installer);
             start.Environment["PYTHONUNBUFFERED"] = "1";
             start.Environment["PIP_DISABLE_PIP_VERSION_CHECK"] = "1";
+            ConfigureManagedRuntime(start, _managedPackageDirectory);
+            start.Environment["DENO_INSTALL"] = Path.Combine(_managedPackageDirectory, ".deno");
+            start.Environment["DENO_DIR"] = Path.Combine(_managedPackageDirectory, ".deno", "cache");
 
             using var process = new Process { StartInfo = start };
-            if (!process.Start())
-                throw new InvalidOperationException("Could not start the Linux downloader installer.");
+            if (!TryStartProcess(process))
+                return;
 
+            try
+            {
             var stdout = CaptureAsync(process.StandardOutput, "INSTALL");
             var stderr = CaptureAsync(process.StandardError, "INSTALL ERROR");
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(30));
@@ -397,6 +412,11 @@ public sealed class TrailerManagerService
             SecureConfigFile(Path.Combine(_managedPackageDirectory, "config.json"));
             AddOutput("INSTALL | Python environment and yt-dlp installation completed.");
             AddOutput("INSTALL | Open the Trailer Manager settings page to finish setup: confirm Jellyfin/TMDb connection details, select libraries, and choose a writable trailer destination.");
+            }
+            finally
+            {
+                ClearActiveProcess(process);
+            }
         }
         catch (Exception ex)
         {
@@ -405,7 +425,11 @@ public sealed class TrailerManagerService
         }
         finally
         {
-            lock (_gate) _installing = false;
+            lock (_gate)
+            {
+                _installing = false;
+                _activeOperation = null;
+            }
         }
     }
 
@@ -441,6 +465,8 @@ public sealed class TrailerManagerService
         {
             var name = Path.GetFileName(directory);
             if (name.Equals(".venv", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals(".deno", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals(".cache", StringComparison.OrdinalIgnoreCase) ||
                 name.Equals("__pycache__", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
@@ -480,18 +506,27 @@ public sealed class TrailerManagerService
         try
         {
             using var process = new Process { StartInfo = start };
-            if (!process.Start()) throw new InvalidOperationException("Could not start Python.");
-            var stdout = CaptureAsync(process.StandardOutput, "INFO");
-            var stderr = CaptureAsync(process.StandardError, "ERROR");
-            await process.WaitForExitAsync().ConfigureAwait(false);
-            await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
-            lock (_gate)
+            if (!TryStartProcess(process))
+                return;
+
+            try
             {
-                _exitCode = process.ExitCode;
-                if (process.ExitCode != 0) _error = "Downloader exited with code " + process.ExitCode + ".";
-                _finished = DateTimeOffset.Now;
+                var stdout = CaptureAsync(process.StandardOutput, "INFO");
+                var stderr = CaptureAsync(process.StandardError, "ERROR");
+                await process.WaitForExitAsync().ConfigureAwait(false);
+                await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
+                lock (_gate)
+                {
+                    _exitCode = process.ExitCode;
+                    if (process.ExitCode != 0) _error = "Downloader exited with code " + process.ExitCode + ".";
+                    _finished = DateTimeOffset.Now;
+                }
+                AddOutput("Downloader finished with exit code " + process.ExitCode + ".");
             }
-            AddOutput("Downloader finished with exit code " + process.ExitCode + ".");
+            finally
+            {
+                ClearActiveProcess(process);
+            }
         }
         catch (Exception ex)
         {
@@ -500,8 +535,124 @@ public sealed class TrailerManagerService
         }
         finally
         {
-            lock (_gate) _running = false;
+            lock (_gate)
+            {
+                _running = false;
+                _activeOperation = null;
+            }
         }
+    }
+
+    private bool TryStartProcess(Process process)
+    {
+        lock (_gate)
+        {
+            if (_uninstalling)
+                return false;
+
+            _activeProcess = process;
+            try
+            {
+                if (process.Start())
+                    return true;
+
+                _activeProcess = null;
+                return false;
+            }
+            catch
+            {
+                _activeProcess = null;
+                throw;
+            }
+        }
+    }
+
+    private void ClearActiveProcess(Process process)
+    {
+        lock (_gate)
+        {
+            if (ReferenceEquals(_activeProcess, process))
+                _activeProcess = null;
+        }
+    }
+
+    /// <summary>
+    /// Stops any active child process before the plugin removes its managed files.
+    /// </summary>
+    public void StopForUninstall()
+    {
+        Task? operation;
+        Process? process;
+        lock (_gate)
+        {
+            _uninstalling = true;
+            operation = _activeOperation;
+            process = _activeProcess;
+        }
+
+        if (process is not null)
+        {
+            try
+            {
+                if (!process.HasExited)
+                    process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+                // The process exited while uninstallation was starting.
+            }
+            catch (ObjectDisposedException)
+            {
+                // The operation completed and disposed the process.
+            }
+
+            try
+            {
+                if (!process.WaitForExit(30000))
+                    throw new TimeoutException("The downloader process did not stop; managed files were left in place.");
+            }
+            catch (InvalidOperationException)
+            {
+                // The process is already stopped.
+            }
+            catch (ObjectDisposedException)
+            {
+                // The operation completed and disposed the process.
+            }
+        }
+
+        if (operation is not null && !operation.Wait(TimeSpan.FromSeconds(30)))
+            throw new TimeoutException("The downloader operation did not finish; managed files were left in place.");
+
+        lock (_gate)
+        {
+            _activeProcess = null;
+            _activeOperation = null;
+            _running = false;
+            _installing = false;
+        }
+
+        if (ReferenceEquals(Current, this))
+            Current = null;
+    }
+
+    private static void ConfigureManagedRuntime(ProcessStartInfo start, string packageDirectory)
+    {
+        var packageCache = Path.Combine(packageDirectory, ".cache");
+        start.Environment["XDG_CACHE_HOME"] = packageCache;
+
+        var denoRoot = Path.Combine(packageDirectory, ".deno");
+        var denoBin = Path.Combine(denoRoot, "bin");
+        var denoExecutable = Path.Combine(denoBin, "deno");
+        if (!File.Exists(denoExecutable))
+            return;
+
+        start.Environment["DENO_DIR"] = Path.Combine(denoRoot, "cache");
+        start.Environment["DENO_NO_UPDATE_CHECK"] = "1";
+        var currentPath = start.Environment.TryGetValue("PATH", out var configuredPath)
+            ? configuredPath ?? string.Empty
+            : Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        start.Environment["PATH"] = denoBin + Path.PathSeparator + currentPath;
     }
 
     private async Task CaptureAsync(StreamReader reader, string prefix)
